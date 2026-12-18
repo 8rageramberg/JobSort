@@ -1,0 +1,67 @@
+# Pre-filter rules (step 5). Hard drops cost no tokens. Edit freely; tests use this file.
+# Whole-word, case-insensitive matching everywhere.
+
+# Titles containing any of these words are dropped ...
+seniority_title_words:
+  - senior
+  - lead
+  - principal
+  - head
+  - manager
+  - director
+  - sjef
+  - leder
+  - seniorrådgiver
+
+# ... unless the title or the text mentions one of these. Those always go to the scorer.
+override_words:
+  - junior
+  - graduate
+  - trainee
+  - nyutdannet
+
+# Drop when the requirements demand at least this many years of experience.
+drop_min_years: 3
+# A sentence with one of these is a wish, not a requirement: it never triggers the years rule.
+preferred_cues:
+  - er en fordel
+  - ønskelig
+  - ønskes
+  - meritterende
+  - nice to have
+  - a plus
+  - an advantage
+  - advantageous
+  - preferred
+  - desirable
+  - bonus
+# "or a master's degree" style alternatives: not a hard experience requirement.
+degree_alternative_cues:
+  - master
+  - msc
+  - bachelor
+  - degree
+  - phd
+  - utdanning
+
+# Oslo area only. Remote and unknown locations pass (the scorer and commute step decide).
+allowed_locations:
+  - oslo
+  - bærum
+  - asker
+  - lillestrøm
+  - lørenskog
+  - nordre follo
+  - oppegård
+  - ski
+  - nittedal
+  - skedsmo
+remote_words:
+  - remote
+  - hjemmekontor
+  - fjernarbeid
+
+# Staffing agencies and the like; add company names (whole words) here.
+exclude_companies: []
+
+drop_past_deadline: true

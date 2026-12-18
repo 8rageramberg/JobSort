@@ -136,6 +136,7 @@ class FilterDecision(_Model):
     """Pre-filter verdict; ``reason`` explains drops in the report."""
 
     keep: bool
+    rule: str
     reason: str
 
 

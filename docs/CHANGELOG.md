@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 5: RuleFilter, config/filters.yaml, filter report, 41 edge cases; experience cap rule noted for step 6.
 - PLAN.md: steps 7 and 8 swapped (7 FINN email, 8 Daily run) because NAV is parked.
 - ADR-0002: NAV source parked, kept ready (no code change).
 - Step 4: NavFeedSource (token, cursor, pagination, inactive removal), migration 2, smoke script.

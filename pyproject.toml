@@ -8,6 +8,7 @@ dependencies = [
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.5",
     "structlog>=26.1.0",
 ]
 
@@ -40,3 +41,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true

@@ -93,7 +93,7 @@ Start at step 0 and never move on before the step's gate is met. NAV is parked (
 | 3. Storage | `SqliteRepository`, versioned migrations, run log | Two consecutive runs produce no duplicates | JSONL files |
 | 4. NAV source (parked, ADR-0002) | Token, pagination, cursor, inactive removal, recordings for tests | Runs against real feed locally; tests run offline | Private token from NAV |
 | 5. Pre-filter | `config/filters.yaml`, at least 20 table-driven edge cases | Report shows what is dropped and why | - |
-| 6. Scoring v1 | Versioned prompts, `ClaudeCodeScorer` (`claude -p`, all of today's postings in one call, JSON validated against schema, one retry on invalid output), cap on postings per call, 30 hand-labelled postings | Agreement with user's labels measured; `claude -p` usage per run logged | `ApiScorer` (Haiku + batch) |
+| 6. Scoring v1 | Versioned prompts, `ClaudeCodeScorer` (`claude -p`, all of today's postings in one call, JSON validated against schema, one retry on invalid output), cap on postings per call, experience cap (section 8), 30 hand-labelled postings | Agreement with user's labels measured; `claude -p` usage per run logged | `ApiScorer` (Haiku + batch) |
 | 7. FINN email | Dedicated Gmail, Gmail API read-only, label, parser with real (scrubbed) emails as recordings | 10 of 10 sample emails parsed; no links followed | IMAP with app password |
 | 8. Daily run | Digest by email, launchd on Mac every morning, health check (incl. "not logged in to Claude Code") | 3 successful days in a row | Job runs when the Mac wakes |
 | 9. Find the posting | Chain NAV match -> registry -> Brreg discovery -> manual; 2-week measurement | Coverage numbers in an ADR; mismatch rate below user's threshold on a hand-checked sample | FINN permission, or search API with cap |
@@ -131,6 +131,12 @@ Fixed structure of the scoring prompt (stored in `prompts/score/vNNN.md`; versio
 2. **Examples**: 4 short examples with ground truth from the user's feedback.
 3. **Postings, all in one call**: compact JSON (section 4), requirements section only.
 4. **Output**: one JSON list (`--output-format json`), validated against the schema in Python. Invalid output gets one retry, then an error note in the digest.
+
+Scoring rules set by the user (go into the rubric in step 6, tested with the fake client):
+- **Experience cap**: if the posting requires any professional experience (1-2 years, or "relevant experience" stated as a requirement), the score is at most 5/10 ("mid fit at best"), however well everything else matches.
+- Experience listed as preferred ("er en fordel", "ønskelig", "nice to have") does not trigger the cap. Neither does a posting that accepts a master's degree instead of experience.
+- The cap and its reason are shown in the `match` text.
+- The pre-filter (step 5) already drops 3+ years; this cap covers what passes it. Junior/graduate/trainee/nyutdannet postings always reach the scorer.
 
 Token rules:
 - Pre-filter in Python before the LLM; target: under a third of postings reach the model.
