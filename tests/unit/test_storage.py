@@ -30,7 +30,7 @@ def assessment(score: int = 7) -> Assessment:
 def run_once(repo: SqliteRepository, refs: list[PostingRef]) -> None:
     repo.start_run()
     for r in refs:
-        repo.save(posting_hash(r.title, r.company, None), r, None)
+        repo.save(r, None, None)
     repo.finish_run("ok")
 
 
@@ -53,9 +53,9 @@ def test_repeat_with_assessment_fills_missing_but_never_overwrites() -> None:
     repo = SqliteRepository(":memory:")
     h = posting_hash("A", "Acme AS", None)
     repo.start_run()
-    repo.save(h, ref("A"), None)
-    repo.save(h, ref("A"), assessment(7))
-    repo.save(h, ref("A"), assessment(2))
+    repo.save(ref("A"), None, None)
+    repo.save(ref("A"), None, assessment(7))
+    repo.save(ref("A"), None, assessment(2))
     row = repo._conn.execute("SELECT score FROM postings WHERE hash=?", (h,)).fetchone()
     assert row["score"] == 7
     assert repo.count_postings() == 1
@@ -63,12 +63,11 @@ def test_repeat_with_assessment_fills_missing_but_never_overwrites() -> None:
 
 def test_has_seen_and_protocol_conformance() -> None:
     repo: Repository = SqliteRepository(":memory:")
-    h = posting_hash("A", "B", None)
-    assert not repo.has_seen(h)
+    assert not repo.has_seen(ref(), None)
     assert isinstance(repo, SqliteRepository)
     repo.start_run()
-    repo.save(h, ref(), None)
-    assert repo.has_seen(h)
+    repo.save(ref(), None, None)
+    assert repo.has_seen(ref(), None)
 
 
 def test_hash_is_stable_and_normalised() -> None:
@@ -80,7 +79,7 @@ def test_hash_is_stable_and_normalised() -> None:
 
 def test_save_requires_run() -> None:
     with pytest.raises(RuntimeError):
-        SqliteRepository(":memory:").save("h", ref(), None)
+        SqliteRepository(":memory:").save(ref(), None, None)
 
 
 def test_no_posting_text_columns() -> None:
@@ -110,3 +109,19 @@ def test_failed_run_is_logged() -> None:
     repo.finish_run("failed", "boom")
     (row,) = repo.runs()
     assert row["status"] == "failed" and row["error"] == "boom"
+
+
+def test_save_dedupes_case_and_whitespace_variants() -> None:
+    repo = SqliteRepository(":memory:")
+    repo.start_run()
+    repo.save(ref("ML Engineer", "Acme AS"), None, None)
+    repo.save(ref("  ml   ENGINEER", "acme as"), None, None)
+    assert repo.count_postings() == 1
+
+
+def test_has_seen_lets_pipeline_skip_before_scoring() -> None:
+    repo = SqliteRepository(":memory:")
+    repo.start_run()
+    repo.save(ref("A"), date(2027, 1, 15), assessment())
+    assert repo.has_seen(ref("A"), date(2027, 1, 15))
+    assert not repo.has_seen(ref("A"), date(2027, 2, 1))  # different deadline = different posting

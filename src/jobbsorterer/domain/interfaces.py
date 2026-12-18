@@ -6,6 +6,7 @@ Each method documents which errors it may raise.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Protocol
 
 from jobbsorterer.domain.models import (
@@ -83,12 +84,15 @@ class Enricher(Protocol):
 class Repository(Protocol):
     """Stores derived data only; idempotent."""
 
-    def has_seen(self, posting_hash: str) -> bool:
-        """True if this posting hash was already stored."""
+    def has_seen(self, ref: PostingRef, deadline: date | None) -> bool:
+        """True if this posting was already stored; check before scoring to save tokens."""
         ...
 
-    def save(self, posting_hash: str, ref: PostingRef, assessment: Assessment | None) -> None:
-        """Store derived data. Raises ``OSError`` on storage failure."""
+    def save(self, ref: PostingRef, deadline: date | None, assessment: Assessment | None) -> None:
+        """Store derived data; the repository computes the dedupe hash itself.
+
+        Raises ``OSError`` on storage failure.
+        """
         ...
 
 

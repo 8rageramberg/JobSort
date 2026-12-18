@@ -73,16 +73,23 @@ class SqliteRepository:
 
     # -- Repository ---------------------------------------------------------
 
-    def has_seen(self, posting_hash: str) -> bool:
-        """True if this posting hash is already stored."""
-        row = self._conn.execute("SELECT 1 FROM postings WHERE hash = ?", (posting_hash,))
+    def has_seen(self, ref: PostingRef, deadline: date | None) -> bool:
+        """True if this posting is already stored. Call before scoring to save tokens."""
+        row = self._conn.execute(
+            "SELECT 1 FROM postings WHERE hash = ?",
+            (posting_hash(ref.title, ref.company, deadline),),
+        )
         return row.fetchone() is not None
 
-    def save(self, posting_hash: str, ref: PostingRef, assessment: Assessment | None) -> None:
-        """Store a posting once. A repeat only fills in a missing assessment."""
+    def save(self, ref: PostingRef, deadline: date | None, assessment: Assessment | None) -> None:
+        """Store a posting once; the hash is computed here, never by the caller.
+
+        A repeat only fills in a missing assessment and never overwrites one.
+        """
         if self._run_id is None:
             raise RuntimeError("call start_run() before save()")
-        if self.has_seen(posting_hash):
+        hash_ = posting_hash(ref.title, ref.company, deadline)
+        if self.has_seen(ref, deadline):
             self._skipped[self._run_id] = self._skipped.get(self._run_id, 0) + 1
             if assessment is not None:
                 self._conn.execute(
@@ -92,7 +99,7 @@ class SqliteRepository:
                         assessment.score,
                         assessment.prompt_version,
                         assessment.model_dump_json(),
-                        posting_hash,
+                        hash_,
                     ),
                 )
             return
@@ -101,12 +108,12 @@ class SqliteRepository:
             " first_seen_at, run_id, score, prompt_version, assessment_json)"
             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (
-                posting_hash,
+                hash_,
                 ref.source,
                 ref.title,
                 ref.company,
                 ref.location,
-                str(assessment.deadline) if assessment and assessment.deadline else None,
+                str(deadline) if deadline else None,
                 str(ref.finn_url) if ref.finn_url else None,
                 ref.seen_at.isoformat(),
                 self._run_id,

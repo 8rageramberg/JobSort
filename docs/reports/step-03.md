@@ -14,5 +14,5 @@ Decisions: no new
 Deviations from plan: none. No new dependencies (stdlib sqlite3).
 Tests: green; 52 total, 9 new
 Limit usage: 0
-Risks found: `save` does not yet receive the deadline from the posting itself (only from an assessment); the hash is computed by the caller, so the pipeline (step 7) must use `posting_hash` consistently.
+Risks found: none. (Follow-up fix: `Repository.save`/`has_seen` now take the posting and deadline and compute the hash internally, so callers cannot hash inconsistently; `has_seen` lets the pipeline skip stored postings before scoring. Tests: 54 total.)
 Next step needs: the user's go-ahead for step 4 (NAV source). It needs a NAV token or the public feed details; the user should say which they have.
