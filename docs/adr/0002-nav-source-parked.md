@@ -16,6 +16,6 @@ Step 4 delivered `NavFeedSource` and it works against the real feed with NAV's p
 - Delete the code: rejected, the door should stay open at no cost.
 
 ## Consequences
-- Until step 8 there is no live source; steps 5 and 6 work on recorded fixtures.
+- Until step 7 (FINN email) there is no live source; steps 5 and 6 work on recorded fixtures.
 - Without NAV, coverage depends on FINN email alerts plus resolvers (PLAN.md step 9), where NAV was resolver 1. `NavMatchResolver` is parked with it.
 - Data rules are unchanged; NAV terms (remove inactive ads at once) apply again on re-enable.

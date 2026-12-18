@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- PLAN.md: steps 7 and 8 swapped (7 FINN email, 8 Daily run) because NAV is parked.
 - ADR-0002: NAV source parked, kept ready (no code change).
 - Step 4: NavFeedSource (token, cursor, pagination, inactive removal), migration 2, smoke script.
 - Step 3: SqliteRepository, versioned migrations, run log.

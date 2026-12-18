@@ -83,7 +83,7 @@ No fine-tuning: feedback becomes a short preference memo and a few examples in t
 Plan B if the memo is unstable: local embedding model (`sentence-transformers`, free) giving similarity to previously liked postings as an extra signal.
 
 ## 6. Step-by-step plan with gates
-Start at step 0 and never move on before the step's gate is met. After step 7 there is a working NAV-based product. Steps 8-9 add FINN via email, steps 10-12 make it smart and mobile.
+Start at step 0 and never move on before the step's gate is met. NAV is parked (ADR-0002), so FINN email (step 7) is the first live source and the daily run is step 8. Until step 9 finds the full posting text, scoring in the daily run uses only email metadata (title, company, location) and says so in the digest. Steps 10-12 make it smart and mobile.
 
 | Step | Deliverable | Gate: must be met before next step | Plan B |
 |---|---|---|---|
@@ -91,11 +91,11 @@ Start at step 0 and never move on before the step's gate is met. After step 7 th
 | 1. Domain | Pydantic models, interfaces (`Protocol`), config via `.env`, structured logging | JSON Schema exported to `schemas/`; validation tests green | - |
 | 2. Network guard | `PolicyHttpClient`: denylist, robots.txt, pacing, cache, retries with backoff | Test proves `finn.no` is refused; no other module uses `httpx` directly | - |
 | 3. Storage | `SqliteRepository`, versioned migrations, run log | Two consecutive runs produce no duplicates | JSONL files |
-| 4. NAV source | Token, pagination, cursor, inactive removal, recordings for tests | Runs against real feed locally; tests run offline | Private token from NAV |
+| 4. NAV source (parked, ADR-0002) | Token, pagination, cursor, inactive removal, recordings for tests | Runs against real feed locally; tests run offline | Private token from NAV |
 | 5. Pre-filter | `config/filters.yaml`, at least 20 table-driven edge cases | Report shows what is dropped and why | - |
 | 6. Scoring v1 | Versioned prompts, `ClaudeCodeScorer` (`claude -p`, all of today's postings in one call, JSON validated against schema, one retry on invalid output), cap on postings per call, 30 hand-labelled postings | Agreement with user's labels measured; `claude -p` usage per run logged | `ApiScorer` (Haiku + batch) |
-| 7. Daily run | Digest by email, launchd on Mac every morning, health check (incl. "not logged in to Claude Code") | 3 successful days in a row | Job runs when the Mac wakes |
-| 8. FINN email | Dedicated Gmail, Gmail API read-only, label, parser with real (scrubbed) emails as recordings | 10 of 10 sample emails parsed; no links followed | IMAP with app password |
+| 7. FINN email | Dedicated Gmail, Gmail API read-only, label, parser with real (scrubbed) emails as recordings | 10 of 10 sample emails parsed; no links followed | IMAP with app password |
+| 8. Daily run | Digest by email, launchd on Mac every morning, health check (incl. "not logged in to Claude Code") | 3 successful days in a row | Job runs when the Mac wakes |
 | 9. Find the posting | Chain NAV match -> registry -> Brreg discovery -> manual; 2-week measurement | Coverage numbers in an ADR; mismatch rate below user's threshold on a hand-checked sample | FINN permission, or search API with cap |
 | 10. Feedback | Votes, weekly preference memo, eval harness | precision@10 measured before and after | Embedding similarity |
 | 11. Enrichment | Entur travel time (2 origins), salary and deadline | Travel time for 10 known addresses matches the Entur app | Straight-line distance |
