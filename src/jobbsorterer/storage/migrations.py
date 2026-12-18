@@ -33,6 +33,15 @@ MIGRATIONS: tuple[str, ...] = (
         error TEXT
     );
     """,
+    """
+    ALTER TABLE postings ADD COLUMN source_id TEXT;
+    CREATE INDEX idx_postings_source_id ON postings (source, source_id);
+    CREATE TABLE cursors (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    """,
 )
 
 

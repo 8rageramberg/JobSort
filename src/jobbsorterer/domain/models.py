@@ -38,6 +38,7 @@ class PostingRef(_Model):
     location: str | None = None
     seen_at: datetime
     finn_url: HttpUrl | None = None
+    source_id: str | None = None  # id in the source system, used to remove inactive ads
 
     @field_validator("finn_url")
     @classmethod
@@ -115,6 +116,13 @@ class Feedback(_Model):
     note: str | None = None
 
 
+class SourceBatch(_Model):
+    """What a ``Source`` delivers: active postings and ids that must be removed."""
+
+    new: list[PostingRef] = Field(default_factory=list)
+    inactive_ids: list[str] = Field(default_factory=list)
+
+
 class HttpResponse(_Model):
     """Minimal response returned by ``HttpClient``."""
 
@@ -140,4 +148,5 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     Assessment,
     Commute,
     Feedback,
+    SourceBatch,
 )

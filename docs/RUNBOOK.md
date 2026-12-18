@@ -10,3 +10,9 @@
 
 ## CI is red
 Run `make check` locally; CI runs the same commands (ruff, mypy, pytest) with no network.
+
+## NAV feed: "rejected the token (HTTP 401/403)"
+The public experiment token rotated or was revoked. Re-run; the public token is fetched fresh each run. If it keeps failing, request a private token from NAV (see `docs/reports/step-04.md`) and set `JOBBSORTERER_NAV_TOKEN` in `.env`.
+
+## Manual check of the real NAV feed
+`uv run python scripts/nav_smoke.py` (one page, throwaway database, no `claude -p` calls).

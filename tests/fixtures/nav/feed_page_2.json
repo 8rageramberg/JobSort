@@ -1,0 +1,57 @@
+{
+ "version": "1.0",
+ "title": "Stillingsfeeden fra arbeidsplassen.no",
+ "home_page_url": "https://arbeidsplassen.nav.no",
+ "feed_url": "/api/v1/feed/757eb0cc-7f0e-4fcc-8e47-c0f1cbf6d47d",
+ "description": "Feed med stillinger fra arbeidsplassen.no - En av Norges største oversikter over utlyste stillinger",
+ "next_url": "/api/v1/feed/END-PAGE-ID",
+ "id": "757eb0cc-7f0e-4fcc-8e47-c0f1cbf6d47d",
+ "next_id": null,
+ "items": [
+  {
+   "id": "865cc3c1-242b-4e71-8a7d-22c310a9e379",
+   "url": "/api/v1/feedentry/865cc3c1-242b-4e71-8a7d-22c310a9e379",
+   "title": "Pedagogisk leder til 60% fast stilling søkes til Ålhus barnehage SA",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "865cc3c1-242b-4e71-8a7d-22c310a9e379",
+    "status": "INACTIVE",
+    "title": "Pedagogisk leder til 60% fast stilling søkes til Ålhus barnehage SA",
+    "businessName": "Ålhus Barnehage SA",
+    "municipal": "SUNNFJORD",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  },
+  {
+   "id": "6a076176-96cf-45ac-863d-cd07dcc3b06b",
+   "url": "/api/v1/feedentry/6a076176-96cf-45ac-863d-cd07dcc3b06b",
+   "title": "",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "6a076176-96cf-45ac-863d-cd07dcc3b06b",
+    "status": "INACTIVE",
+    "title": "",
+    "businessName": "",
+    "municipal": "VESTBY",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  },
+  {
+   "id": "b6c6fb57-0b82-491e-a2ae-fd6a9876e883",
+   "url": "/api/v1/feedentry/b6c6fb57-0b82-491e-a2ae-fd6a9876e883",
+   "title": "Er du klar for en helt ny start som barnehagemedarbeider? Bli med oss! ",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "b6c6fb57-0b82-491e-a2ae-fd6a9876e883",
+    "status": "ACTIVE",
+    "title": "Er du klar for en helt ny start som barnehagemedarbeider? Bli med oss! ",
+    "businessName": "Skredderstua Barnehage AS",
+    "municipal": "OSLO",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  }
+ ]
+}

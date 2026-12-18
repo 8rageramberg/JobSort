@@ -125,3 +125,37 @@ def test_has_seen_lets_pipeline_skip_before_scoring() -> None:
     repo.save(ref("A"), date(2027, 1, 15), assessment())
     assert repo.has_seen(ref("A"), date(2027, 1, 15))
     assert not repo.has_seen(ref("A"), date(2027, 2, 1))  # different deadline = different posting
+
+
+def test_remove_inactive_deletes_only_matching_source_ids() -> None:
+    repo = SqliteRepository(":memory:")
+    repo.start_run()
+    for sid in ("a", "b", "c"):
+        r = PostingRef(source="nav", title=f"T{sid}", company="C", seen_at=NOW, source_id=sid)
+        repo.save(r, None, None)
+    assert repo.remove_inactive("nav", ["a", "c", "missing"]) == 2
+    assert repo.count_postings() == 1
+    assert repo.remove_inactive("finn_email", ["b"]) == 0
+
+
+def test_cursor_roundtrip_and_update() -> None:
+    repo = SqliteRepository(":memory:")
+    assert repo.get_cursor("x") is None
+    repo.set_cursor("x", "1")
+    repo.set_cursor("x", "2")
+    assert repo.get_cursor("x") == "2"
+
+
+def test_upgrade_from_v1_keeps_existing_data(tmp_path: Path) -> None:
+    conn = sqlite3.connect(tmp_path / "old.db", isolation_level=None)
+    for statement in filter(None, (s.strip() for s in MIGRATIONS[0].split(";"))):
+        conn.execute(statement)
+    conn.execute("PRAGMA user_version = 1")
+    conn.execute(
+        "INSERT INTO postings (hash, source, title, company, first_seen_at, run_id) "
+        "VALUES ('h','nav','T','C','2026-12-18','r')"
+    )
+    conn.close()
+    repo = SqliteRepository(tmp_path / "old.db")
+    assert repo.count_postings() == 1
+    assert current_version(repo._conn) == len(MIGRATIONS)

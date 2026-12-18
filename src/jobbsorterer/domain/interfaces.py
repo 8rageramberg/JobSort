@@ -18,6 +18,7 @@ from jobbsorterer.domain.models import (
     HttpResponse,
     PostingRef,
     ResolvedPosting,
+    SourceBatch,
 )
 
 
@@ -28,8 +29,8 @@ class PolicyViolation(Exception):
 class Source(Protocol):
     """Delivers new posting references (NAV feed, FINN email alert)."""
 
-    def fetch_new(self) -> Sequence[PostingRef]:
-        """Return postings not seen before. Raises ``OSError`` on source failure."""
+    def fetch_new(self) -> SourceBatch:
+        """Return new active postings and ids to remove. Raises ``OSError`` on failure."""
         ...
 
 
@@ -44,8 +45,11 @@ class Resolver(Protocol):
 class HttpClient(Protocol):
     """The only way out to the network (``PolicyHttpClient``)."""
 
-    def get(self, url: str) -> HttpResponse:
-        """Fetch ``url``. Raises ``PolicyViolation`` if refused, ``OSError`` on failure."""
+    def get(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """Fetch ``url``, optionally with headers such as Authorization.
+
+        Raises ``PolicyViolation`` if refused, ``OSError`` on failure.
+        """
         ...
 
 

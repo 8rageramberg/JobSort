@@ -1,0 +1,162 @@
+{
+ "version": "1.0",
+ "title": "Stillingsfeeden fra arbeidsplassen.no",
+ "home_page_url": "https://arbeidsplassen.nav.no",
+ "feed_url": "/api/v1/feed/505b08bf-ddd1-42b3-87d7-f0a9f1f6fe80",
+ "description": "Feed med stillinger fra arbeidsplassen.no - En av Norges største oversikter over utlyste stillinger",
+ "next_url": "/api/v1/feed/757eb0cc-7f0e-4fcc-8e47-c0f1cbf6d47d",
+ "id": "505b08bf-ddd1-42b3-87d7-f0a9f1f6fe80",
+ "next_id": "757eb0cc-7f0e-4fcc-8e47-c0f1cbf6d47d",
+ "items": [
+  {
+   "id": "7a26112b-535d-4252-a553-a22ffe09affc",
+   "url": "/api/v1/feedentry/7a26112b-535d-4252-a553-a22ffe09affc",
+   "title": "Senior Logistics Engineer",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:01:15.91064+01:00",
+   "_feed_entry": {
+    "uuid": "7a26112b-535d-4252-a553-a22ffe09affc",
+    "status": "ACTIVE",
+    "title": "Senior Logistics Engineer",
+    "businessName": "Oda",
+    "municipal": "OSLO",
+    "sistEndret": "2026-12-17T01:01:15.91064+01:00"
+   }
+  },
+  {
+   "id": "f2b6475c-ca54-4ccd-9a5a-1b0a5c6bdd6e",
+   "url": "/api/v1/feedentry/f2b6475c-ca54-4ccd-9a5a-1b0a5c6bdd6e",
+   "title": "Sjåfør kl C til distribusjon",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "f2b6475c-ca54-4ccd-9a5a-1b0a5c6bdd6e",
+    "status": "ACTIVE",
+    "title": "Sjåfør kl C til distribusjon",
+    "businessName": "Right Bemanning As",
+    "municipal": "FREDRIKSTAD",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "94fe2b89-0cae-4b0d-8833-fadf6520d826",
+   "url": "/api/v1/feedentry/94fe2b89-0cae-4b0d-8833-fadf6520d826",
+   "title": "...",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "94fe2b89-0cae-4b0d-8833-fadf6520d826",
+    "status": "INACTIVE",
+    "title": "...",
+    "businessName": "",
+    "municipal": "OSLO",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "748011f7-6fb4-46d5-80f2-0951176027ab",
+   "url": "/api/v1/feedentry/748011f7-6fb4-46d5-80f2-0951176027ab",
+   "title": " 3 Vacant cook positions",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "748011f7-6fb4-46d5-80f2-0951176027ab",
+    "status": "ACTIVE",
+    "title": " 3 Vacant cook positions",
+    "businessName": "Lindstrøm Hotel AS",
+    "municipal": "LÆRDAL",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "3e1f77eb-6650-44d0-a719-04a840cfeddb",
+   "url": "/api/v1/feedentry/3e1f77eb-6650-44d0-a719-04a840cfeddb",
+   "title": "...",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "3e1f77eb-6650-44d0-a719-04a840cfeddb",
+    "status": "INACTIVE",
+    "title": "...",
+    "businessName": "",
+    "municipal": "?",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "df50e710-5eca-4ad0-9539-e2cc7efda0b8",
+   "url": "/api/v1/feedentry/df50e710-5eca-4ad0-9539-e2cc7efda0b8",
+   "title": "2 uker",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "df50e710-5eca-4ad0-9539-e2cc7efda0b8",
+    "status": "ACTIVE",
+    "title": "2 uker",
+    "businessName": "Bygg Oslo As",
+    "municipal": "OSLO",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "09bec4ed-86f9-4fde-9385-c9966d57a7d5",
+   "url": "/api/v1/feedentry/09bec4ed-86f9-4fde-9385-c9966d57a7d5",
+   "title": "Tømrer - Håndverksbedrift, private kunder - Oslo",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.072172+01:00",
+   "_feed_entry": {
+    "uuid": "09bec4ed-86f9-4fde-9385-c9966d57a7d5",
+    "status": "ACTIVE",
+    "title": "Tømrer - Håndverksbedrift, private kunder - Oslo",
+    "businessName": "Bygg & Tømrermester Skjærholt As",
+    "municipal": "OSLO",
+    "sistEndret": "2026-12-17T01:30:51.072172+01:00"
+   }
+  },
+  {
+   "id": "8b6c09d7-fa32-4a02-a293-3cd67b15ff28",
+   "url": "/api/v1/feedentry/8b6c09d7-fa32-4a02-a293-3cd67b15ff28",
+   "title": "KYRKJELYDSPEDAGOG / KYRKJELYDSARBEIDAR i Masfjorden",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "8b6c09d7-fa32-4a02-a293-3cd67b15ff28",
+    "status": "ACTIVE",
+    "title": "KYRKJELYDSPEDAGOG / KYRKJELYDSARBEIDAR i Masfjorden",
+    "businessName": "Masfjorden Sokn",
+    "municipal": "MASFJORDEN",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  },
+  {
+   "id": "df1c3e4b-64db-47a5-a757-9fe451144c53",
+   "url": "/api/v1/feedentry/df1c3e4b-64db-47a5-a757-9fe451144c53",
+   "title": "Barnehagelærer / Pedagogisk leder ønskes",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "df1c3e4b-64db-47a5-a757-9fe451144c53",
+    "status": "ACTIVE",
+    "title": "Barnehagelærer / Pedagogisk leder ønskes",
+    "businessName": "Briskebyen Montessori International As Avd Stangevegen",
+    "municipal": "HAMAR",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  },
+  {
+   "id": "d9ea164c-6286-4f79-a513-038154c277a2",
+   "url": "/api/v1/feedentry/d9ea164c-6286-4f79-a513-038154c277a2",
+   "title": "100% stilling som Barnehageassistent er ledig i Fanatunet barnehage!",
+   "content_text": "Stillingsannonse",
+   "date_modified": "2026-12-17T01:30:51.127354+01:00",
+   "_feed_entry": {
+    "uuid": "d9ea164c-6286-4f79-a513-038154c277a2",
+    "status": "ACTIVE",
+    "title": "100% stilling som Barnehageassistent er ledig i Fanatunet barnehage!",
+    "businessName": "Fanatunet Barnehage Sa",
+    "municipal": "BERGEN",
+    "sistEndret": "2026-12-17T01:30:51.127354+01:00"
+   }
+  }
+ ]
+}

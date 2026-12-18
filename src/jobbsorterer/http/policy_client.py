@@ -12,7 +12,7 @@ Errors: ``PolicyViolation`` if a rule forbids the request (never retried);
 import hashlib
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -76,10 +76,15 @@ class PolicyHttpClient:
 
     # -- public API ---------------------------------------------------------
 
-    def get(self, url: str) -> HttpResponse:
-        """Fetch ``url`` under all policies. See module docstring for errors."""
+    def get(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """Fetch ``url`` under all policies. See module docstring for errors.
+
+        ``headers`` (e.g. Authorization) are sent only to ``url`` and never cached or logged.
+        """
         cached = self._cache_read(url)
-        headers = {"If-None-Match": cached["etag"]} if cached and cached.get("etag") else {}
+        headers = dict(headers or {})
+        if cached and cached.get("etag"):
+            headers["If-None-Match"] = cached["etag"]
         resp = self._fetch(url, headers, check_robots=True)
         if resp.status_code == 304 and cached:
             return HttpResponse(
@@ -168,7 +173,8 @@ class PolicyHttpClient:
                 error = OSError(f"HTTP {resp.status_code} from {host}")
             if attempt < self._max_retries:
                 self._sleep(self._backoff_s * 2**attempt)
-        raise OSError(f"request to {host} failed after retries") from error
+        # No exception chaining: the cause can carry request headers (Authorization).
+        raise OSError(f"request to {host} failed after retries ({type(error).__name__})") from None
 
     # -- cache --------------------------------------------------------------
 

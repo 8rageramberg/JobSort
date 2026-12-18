@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 4: NavFeedSource (token, cursor, pagination, inactive removal), migration 2, smoke script.
 - Step 3: SqliteRepository, versioned migrations, run log.
 - Step 2: PolicyHttpClient (denylist, robots.txt, pacing, cache, retries) and http isolation policy test.
 - Step 1: domain models, Protocol interfaces, settings, logging, exported JSON Schema, policy tests.

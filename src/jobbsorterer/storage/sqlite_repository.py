@@ -10,7 +10,7 @@ Errors: ``sqlite3.Error`` (an ``OSError``-like storage failure) on database prob
 import hashlib
 import sqlite3
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -105,8 +105,8 @@ class SqliteRepository:
             return
         self._conn.execute(
             "INSERT INTO postings (hash, source, title, company, location, deadline, source_url,"
-            " first_seen_at, run_id, score, prompt_version, assessment_json)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " first_seen_at, run_id, score, prompt_version, assessment_json, source_id)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 hash_,
                 ref.source,
@@ -120,7 +120,33 @@ class SqliteRepository:
                 assessment.score if assessment else None,
                 assessment.prompt_version if assessment else None,
                 assessment.model_dump_json() if assessment else None,
+                ref.source_id,
             ),
+        )
+
+    def remove_inactive(self, source: str, source_ids: Sequence[str]) -> int:
+        """Delete stored postings that the source reports as inactive; return the count."""
+        removed = 0
+        for source_id in source_ids:
+            cur = self._conn.execute(
+                "DELETE FROM postings WHERE source = ? AND source_id = ?", (source, source_id)
+            )
+            removed += cur.rowcount
+        return removed
+
+    # -- cursors ------------------------------------------------------------
+
+    def get_cursor(self, name: str) -> str | None:
+        """Return a saved source cursor, or None."""
+        row = self._conn.execute("SELECT value FROM cursors WHERE name = ?", (name,)).fetchone()
+        return None if row is None else str(row[0])
+
+    def set_cursor(self, name: str, value: str) -> None:
+        """Save a source cursor."""
+        self._conn.execute(
+            "INSERT INTO cursors (name, value, updated_at) VALUES (?,?,?) "
+            "ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (name, value, self._now().isoformat()),
         )
 
     # -- reading ------------------------------------------------------------

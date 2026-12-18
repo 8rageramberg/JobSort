@@ -204,3 +204,18 @@ def test_cache_expires_after_30_days(tmp_path: Path) -> None:
 def test_user_agent_has_no_contact_by_default() -> None:
     assert "@" not in build_user_agent()
     assert "me@x.no" in build_user_agent("me@x.no")
+
+
+def test_authorization_header_is_sent_but_never_leaks_in_errors() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        assert req.headers["authorization"] == "Bearer SECRET-TOKEN"
+        raise httpx.ConnectError(f"boom {req.headers['authorization']}")
+
+    client, _, _ = make(handler, max_retries=0)
+    with pytest.raises(OSError) as info:
+        client.get("https://example.com/a", {"Authorization": "Bearer SECRET-TOKEN"})
+    assert "SECRET-TOKEN" not in str(info.value)
+    assert info.value.__cause__ is None
+    assert info.value.__suppress_context__
