@@ -2,6 +2,6 @@
 
 As of 2026-12-18.
 
-- Current step: 6 (Scoring v1) is PARTIAL, see `reports/step-06.md`: waiting for the user's profile and confirmed labels.
-- Next step: none until step 6 is finished (user labels needed).
+- Current step: 6 (Scoring v1) is DONE, see `reports/step-06.md` (first eval: 92 % within +-2 on 12 user labels; set still thin).
+- Next step: 7 (FINN email), only when the user asks.
 - Open questions: see `PLAN.md` section 11.
