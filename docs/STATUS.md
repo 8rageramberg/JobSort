@@ -2,6 +2,6 @@
 
 As of 2026-12-18.
 
-- Current step: 5 (Pre-filter) is DONE, see `reports/step-05.md`.
-- Next step: not chosen yet. NAV source is parked (ADR-0002); steps 5 and 6 run on fixtures; step 7 is now FINN email (first live source) and step 8 is the daily run (swapped, see PLAN.md).
+- Current step: 6 (Scoring v1) is PARTIAL, see `reports/step-06.md`: waiting for the user's profile and labels.
+- Next step: none until step 6 is finished (user labels needed).
 - Open questions: see `PLAN.md` section 11.

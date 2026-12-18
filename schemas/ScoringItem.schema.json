@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "description": "One posting as the scorer sees it: metadata plus the requirements text.",
+  "properties": {
+    "company": {
+      "title": "Company",
+      "type": "string"
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deadline"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Location"
+    },
+    "requirements": {
+      "title": "Requirements",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "company",
+    "requirements"
+  ],
+  "title": "ScoringItem",
+  "type": "object"
+}

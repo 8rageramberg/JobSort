@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 6 (partial): prompt v001, ClaudeCodeScorer, runner, experience cap, llm_calls log, eval harness, ADR-0003.
 - Step 5: RuleFilter, config/filters.yaml, filter report, 41 edge cases; experience cap rule noted for step 6.
 - PLAN.md: steps 7 and 8 swapped (7 FINN email, 8 Daily run) because NAV is parked.
 - ADR-0002: NAV source parked, kept ready (no code change).

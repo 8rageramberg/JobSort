@@ -14,7 +14,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from jobbsorterer.domain.models import Assessment, PostingRef
+from jobbsorterer.domain.models import Assessment, LlmCall, PostingRef
 from jobbsorterer.storage.migrations import migrate
 
 
@@ -133,6 +133,39 @@ class SqliteRepository:
             )
             removed += cur.rowcount
         return removed
+
+    # -- LLM usage log ------------------------------------------------------
+
+    def log_llm_call(self, call: LlmCall) -> None:
+        """Record one ``claude -p`` call, tagged with the current run if any."""
+        self._conn.execute(
+            "INSERT INTO llm_calls (run_id, at, purpose, prompt_version, model, attempt, ok,"
+            " n_postings, n_chars, input_tokens, output_tokens, cache_creation_tokens,"
+            " cache_read_tokens, duration_ms, cost_usd_list, error)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                self._run_id,
+                self._now().isoformat(),
+                call.purpose,
+                call.prompt_version,
+                call.model,
+                call.attempt,
+                int(call.ok),
+                call.n_postings,
+                call.n_chars,
+                call.input_tokens,
+                call.output_tokens,
+                call.cache_creation_tokens,
+                call.cache_read_tokens,
+                call.duration_ms,
+                call.cost_usd_list,
+                call.error,
+            ),
+        )
+
+    def llm_calls(self) -> list[sqlite3.Row]:
+        """All logged LLM calls, oldest first."""
+        return self._conn.execute("SELECT * FROM llm_calls ORDER BY id").fetchall()
 
     # -- cursors ------------------------------------------------------------
 

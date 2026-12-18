@@ -123,6 +123,44 @@ class SourceBatch(_Model):
     inactive_ids: list[str] = Field(default_factory=list)
 
 
+class ScoringItem(_Model):
+    """One posting as the scorer sees it: metadata plus the requirements text."""
+
+    id: str = Field(min_length=1)
+    title: str
+    company: str
+    location: str | None = None
+    requirements: str
+    deadline: date | None = None
+
+
+class ScoringResult(_Model):
+    """Outcome of one scoring run: assessments, ids left unscored by the limit guard."""
+
+    assessments: dict[str, Assessment] = Field(default_factory=dict)
+    skipped_ids: list[str] = Field(default_factory=list)
+    calls: int = 0
+
+
+class LlmCall(_Model):
+    """Usage record of one ``claude -p`` call (logged per run)."""
+
+    purpose: str
+    prompt_version: str
+    model: str
+    attempt: int
+    ok: bool
+    n_postings: int
+    n_chars: int
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_creation_tokens: int = 0
+    cache_read_tokens: int = 0
+    duration_ms: int = 0
+    cost_usd_list: float = 0.0
+    error: str | None = None
+
+
 class HttpResponse(_Model):
     """Minimal response returned by ``HttpClient``."""
 
@@ -150,4 +188,6 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     Commute,
     Feedback,
     SourceBatch,
+    ScoringItem,
+    ScoringResult,
 )

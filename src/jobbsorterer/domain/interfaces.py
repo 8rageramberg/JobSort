@@ -18,12 +18,22 @@ from jobbsorterer.domain.models import (
     HttpResponse,
     PostingRef,
     ResolvedPosting,
+    ScoringItem,
+    ScoringResult,
     SourceBatch,
 )
 
 
 class PolicyViolation(Exception):
     """Raised when a request breaks a data rule (denylist, robots.txt)."""
+
+
+class ScoringError(RuntimeError):
+    """Raised when scoring fails (invalid output after the retry, CLI failure)."""
+
+
+class ScoringLimitError(ScoringError):
+    """Raised when the Claude subscription limit is hit; the digest goes out unscored."""
 
 
 class Source(Protocol):
@@ -72,8 +82,12 @@ class PreFilter(Protocol):
 class Scorer(Protocol):
     """Scores all of today's postings against the profile in one call."""
 
-    def score(self, postings: Mapping[str, CleanPosting]) -> Mapping[str, Assessment]:
-        """Keys are posting ids. Raises ``RuntimeError`` on limit hit or invalid output."""
+    def score(self, items: Sequence[ScoringItem]) -> ScoringResult:
+        """Score as many items as the limit guard allows; the rest come back as skipped.
+
+        Raises ``ScoringLimitError`` if the subscription limit is hit and ``ScoringError``
+        if the output is still invalid after one retry.
+        """
         ...
 
 
