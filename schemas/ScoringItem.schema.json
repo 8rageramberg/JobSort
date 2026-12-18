@@ -2,6 +2,11 @@
   "additionalProperties": false,
   "description": "One posting as the scorer sees it: metadata plus the requirements text.",
   "properties": {
+    "about": {
+      "default": "",
+      "title": "About",
+      "type": "string"
+    },
     "company": {
       "title": "Company",
       "type": "string"

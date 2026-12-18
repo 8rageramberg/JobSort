@@ -12,6 +12,7 @@ from pathlib import Path
 from jobbsorterer.domain.models import ScoringItem
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
+ABOUT_MAX_CHARS = 600
 PROMPT_DIR = ROOT / "prompts" / "score"
 
 
@@ -27,18 +28,22 @@ def load_system_prompt(
 
 def render_items(items: Sequence[ScoringItem]) -> str:
     """Compact JSON list: id, t, c, loc, req, dl."""
+
+    def one(i: ScoringItem) -> dict[str, str | None]:
+        row: dict[str, str | None] = {
+            "id": i.id,
+            "t": i.title,
+            "c": i.company,
+            "loc": i.location,
+            "req": i.requirements,
+            "dl": str(i.deadline) if i.deadline else None,
+        }
+        if i.about:
+            row["ab"] = i.about[:ABOUT_MAX_CHARS]
+        return row
+
     return json.dumps(
-        [
-            {
-                "id": i.id,
-                "t": i.title,
-                "c": i.company,
-                "loc": i.location,
-                "req": i.requirements,
-                "dl": str(i.deadline) if i.deadline else None,
-            }
-            for i in items
-        ],
+        [one(i) for i in items],
         ensure_ascii=False,
         separators=(",", ":"),
     )

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Golden set spec adopted: eval slices, +-2 and top-5 metrics, 30-day text guard, optional role description (ab), promotion plan for step 10.
 - Step 6 (partial): prompt v001, ClaudeCodeScorer, runner, experience cap, llm_calls log, eval harness, ADR-0003.
 - Step 5: RuleFilter, config/filters.yaml, filter report, 41 edge cases; experience cap rule noted for step 6.
 - PLAN.md: steps 7 and 8 swapped (7 FINN email, 8 Daily run) because NAV is parked.

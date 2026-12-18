@@ -131,6 +131,7 @@ class ScoringItem(_Model):
     company: str
     location: str | None = None
     requirements: str
+    about: str = ""  # short role description, optional (sent as `ab` when present)
     deadline: date | None = None
 
 

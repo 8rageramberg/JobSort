@@ -93,11 +93,11 @@ Start at step 0 and never move on before the step's gate is met. NAV is parked (
 | 3. Storage | `SqliteRepository`, versioned migrations, run log | Two consecutive runs produce no duplicates | JSONL files |
 | 4. NAV source (parked, ADR-0002) | Token, pagination, cursor, inactive removal, recordings for tests | Runs against real feed locally; tests run offline | Private token from NAV |
 | 5. Pre-filter | `config/filters.yaml`, at least 20 table-driven edge cases | Report shows what is dropped and why | - |
-| 6. Scoring v1 | Versioned prompts, `ClaudeCodeScorer` (`claude -p`, all of today's postings in one call, JSON validated against schema, one retry on invalid output), cap on postings per call, experience cap (section 8), 30 hand-labelled postings | Agreement with user's labels measured; `claude -p` usage per run logged | `ApiScorer` (Haiku + batch) |
+| 6. Scoring v1 | Versioned prompts, `ClaudeCodeScorer` (`claude -p`, all of today's postings in one call, JSON validated against schema, one retry on invalid output), cap on postings per call, experience cap (section 8), 30 hand-labelled postings | Agreement with the user's own labels (`by: user`) measured: within +-2 of label >= 80 %, top-5 overlap >= 3 (details in `tests/golden/README.md`); `claude -p` usage per run logged | `ApiScorer` (Haiku + batch) |
 | 7. FINN email | Dedicated Gmail, Gmail API read-only, label, parser with real (scrubbed) emails as recordings | 10 of 10 sample emails parsed; no links followed | IMAP with app password |
 | 8. Daily run | Digest by email, launchd on Mac every morning, health check (incl. "not logged in to Claude Code") | 3 successful days in a row | Job runs when the Mac wakes |
 | 9. Find the posting | Chain NAV match -> registry -> Brreg discovery -> manual; 2-week measurement | Coverage numbers in an ADR; mismatch rate below user's threshold on a hand-checked sample | FINN permission, or search API with cap |
-| 10. Feedback | Votes, weekly preference memo, eval harness | precision@10 measured before and after | Embedding similarity |
+| 10. Feedback | Votes, weekly preference memo, eval harness, `make golden-promote` (golden set grows from rated postings, `tests/golden/README.md`) | precision@10 measured before and after | Embedding similarity |
 | 11. Enrichment | Entur travel time (2 origins), salary and deadline | Travel time for 10 known addresses matches the Entur app | Straight-line distance |
 | 12. iPhone gate | Read API for today's list + write API for votes | iPhone app fetches the list and sends one vote | FastAPI + Tailscale |
 | 13. Optional | FINN source behind a flag, only after written permission | Permission archived in `docs/` | - |
