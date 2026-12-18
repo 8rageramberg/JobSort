@@ -1,0 +1,112 @@
+import sqlite3
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pytest
+
+from jobbsorterer.domain.interfaces import Repository
+from jobbsorterer.domain.models import Assessment, PostingRef
+from jobbsorterer.storage.migrations import MIGRATIONS, current_version, migrate
+from jobbsorterer.storage.sqlite_repository import SqliteRepository, posting_hash
+
+NOW = datetime(2026, 12, 18, tzinfo=UTC)
+
+
+def ref(title: str = "ML Engineer", company: str = "Acme AS") -> PostingRef:
+    return PostingRef(source="nav", title=title, company=company, seen_at=NOW)
+
+
+def assessment(score: int = 7) -> Assessment:
+    return Assessment(
+        score=score,
+        category="llm",
+        match="Good.",
+        prompt_version="v001",
+        model="m",
+        deadline=date(2027, 1, 15),
+    )
+
+
+def run_once(repo: SqliteRepository, refs: list[PostingRef]) -> None:
+    repo.start_run()
+    for r in refs:
+        repo.save(posting_hash(r.title, r.company, None), r, None)
+    repo.finish_run("ok")
+
+
+def test_two_consecutive_runs_produce_no_duplicates(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite"
+    refs = [ref("A"), ref("B"), ref("C")]
+    repo = SqliteRepository(path)
+    run_once(repo, refs)
+    repo.close()
+    repo = SqliteRepository(path)  # second run, new process-like connection
+    run_once(repo, refs)
+    assert repo.count_postings() == 3
+    first, second = repo.runs()
+    assert (first["n_new"], first["n_skipped"]) == (3, 0)
+    assert (second["n_new"], second["n_skipped"]) == (0, 3)
+    assert first["status"] == second["status"] == "ok"
+
+
+def test_repeat_with_assessment_fills_missing_but_never_overwrites() -> None:
+    repo = SqliteRepository(":memory:")
+    h = posting_hash("A", "Acme AS", None)
+    repo.start_run()
+    repo.save(h, ref("A"), None)
+    repo.save(h, ref("A"), assessment(7))
+    repo.save(h, ref("A"), assessment(2))
+    row = repo._conn.execute("SELECT score FROM postings WHERE hash=?", (h,)).fetchone()
+    assert row["score"] == 7
+    assert repo.count_postings() == 1
+
+
+def test_has_seen_and_protocol_conformance() -> None:
+    repo: Repository = SqliteRepository(":memory:")
+    h = posting_hash("A", "B", None)
+    assert not repo.has_seen(h)
+    assert isinstance(repo, SqliteRepository)
+    repo.start_run()
+    repo.save(h, ref(), None)
+    assert repo.has_seen(h)
+
+
+def test_hash_is_stable_and_normalised() -> None:
+    assert posting_hash(" ML  Engineer", "ACME as", None) == posting_hash(
+        "ml engineer", "acme AS", None
+    )
+    assert posting_hash("a", "b", date(2027, 1, 1)) != posting_hash("a", "b", None)
+
+
+def test_save_requires_run() -> None:
+    with pytest.raises(RuntimeError):
+        SqliteRepository(":memory:").save("h", ref(), None)
+
+
+def test_no_posting_text_columns() -> None:
+    conn = SqliteRepository(":memory:")._conn
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(postings)")}
+    assert not cols & {"text", "body", "requirements", "about", "content", "html"}
+
+
+def test_migrations_apply_once_and_are_versioned(tmp_path: Path) -> None:
+    conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
+    assert current_version(conn) == 0
+    assert migrate(conn) == len(MIGRATIONS)
+    assert migrate(conn) == len(MIGRATIONS)  # idempotent
+    assert current_version(conn) == len(MIGRATIONS)
+
+
+def test_newer_database_is_refused(tmp_path: Path) -> None:
+    conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
+    conn.execute(f"PRAGMA user_version = {len(MIGRATIONS) + 1}")
+    with pytest.raises(RuntimeError):
+        migrate(conn)
+
+
+def test_failed_run_is_logged() -> None:
+    repo = SqliteRepository(":memory:")
+    repo.start_run()
+    repo.finish_run("failed", "boom")
+    (row,) = repo.runs()
+    assert row["status"] == "failed" and row["error"] == "boom"

@@ -1,0 +1,130 @@
+"""SqliteRepository: stores derived data only, idempotently.
+
+What: implements ``Repository`` plus a run log.
+Why: CLAUDE.md data rules: title, company, location, deadline, source URL, assessment,
+hash. Posting text is never stored here. The same posting (hash) is stored once.
+Errors: ``sqlite3.Error`` (an ``OSError``-like storage failure) on database problems;
+``RuntimeError`` if the database schema is newer than this code.
+"""
+
+import hashlib
+import sqlite3
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from jobbsorterer.domain.models import Assessment, PostingRef
+from jobbsorterer.storage.migrations import migrate
+
+
+def posting_hash(title: str, company: str, deadline: date | None) -> str:
+    """Stable id of a posting: hash of normalised title, company and deadline."""
+    norm = "|".join(
+        [" ".join(title.lower().split()), " ".join(company.lower().split()), str(deadline or "")]
+    )
+    return hashlib.sha256(norm.encode()).hexdigest()
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class SqliteRepository:
+    """SQLite-backed ``Repository`` and run log."""
+
+    def __init__(self, path: Path | str, now: Callable[[], datetime] = _utcnow) -> None:
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(path), isolation_level=None)
+        self._conn.row_factory = sqlite3.Row
+        self._now = now
+        self._run_id: str | None = None
+        self._skipped: dict[str, int] = {}
+        migrate(self._conn)
+
+    def close(self) -> None:
+        """Close the database connection."""
+        self._conn.close()
+
+    # -- run log ------------------------------------------------------------
+
+    def start_run(self) -> str:
+        """Open a run and return its id; later ``save`` calls are tagged with it."""
+        run_id = uuid.uuid4().hex
+        self._conn.execute(
+            "INSERT INTO runs (id, started_at, status) VALUES (?, ?, 'running')",
+            (run_id, self._now().isoformat()),
+        )
+        self._run_id = run_id
+        return run_id
+
+    def finish_run(self, status: str, error: str | None = None) -> None:
+        """Close the current run with counts of new and skipped postings."""
+        if self._run_id is None:
+            raise RuntimeError("no run in progress")
+        n_new = self._count("SELECT COUNT(*) FROM postings WHERE run_id = ?", self._run_id)
+        n_skipped = self._skipped.get(self._run_id, 0)
+        self._conn.execute(
+            "UPDATE runs SET finished_at=?, status=?, n_new=?, n_skipped=?, error=? WHERE id=?",
+            (self._now().isoformat(), status, n_new, n_skipped, error, self._run_id),
+        )
+        self._run_id = None
+
+    # -- Repository ---------------------------------------------------------
+
+    def has_seen(self, posting_hash: str) -> bool:
+        """True if this posting hash is already stored."""
+        row = self._conn.execute("SELECT 1 FROM postings WHERE hash = ?", (posting_hash,))
+        return row.fetchone() is not None
+
+    def save(self, posting_hash: str, ref: PostingRef, assessment: Assessment | None) -> None:
+        """Store a posting once. A repeat only fills in a missing assessment."""
+        if self._run_id is None:
+            raise RuntimeError("call start_run() before save()")
+        if self.has_seen(posting_hash):
+            self._skipped[self._run_id] = self._skipped.get(self._run_id, 0) + 1
+            if assessment is not None:
+                self._conn.execute(
+                    "UPDATE postings SET score=?, prompt_version=?, assessment_json=? "
+                    "WHERE hash=? AND assessment_json IS NULL",
+                    (
+                        assessment.score,
+                        assessment.prompt_version,
+                        assessment.model_dump_json(),
+                        posting_hash,
+                    ),
+                )
+            return
+        self._conn.execute(
+            "INSERT INTO postings (hash, source, title, company, location, deadline, source_url,"
+            " first_seen_at, run_id, score, prompt_version, assessment_json)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                posting_hash,
+                ref.source,
+                ref.title,
+                ref.company,
+                ref.location,
+                str(assessment.deadline) if assessment and assessment.deadline else None,
+                str(ref.finn_url) if ref.finn_url else None,
+                ref.seen_at.isoformat(),
+                self._run_id,
+                assessment.score if assessment else None,
+                assessment.prompt_version if assessment else None,
+                assessment.model_dump_json() if assessment else None,
+            ),
+        )
+
+    # -- reading ------------------------------------------------------------
+
+    def count_postings(self) -> int:
+        """Number of stored postings."""
+        return self._count("SELECT COUNT(*) FROM postings")
+
+    def runs(self) -> list[sqlite3.Row]:
+        """All runs, oldest first."""
+        return self._conn.execute("SELECT * FROM runs ORDER BY started_at, rowid").fetchall()
+
+    def _count(self, sql: str, *args: str) -> int:
+        return int(self._conn.execute(sql, args).fetchone()[0])

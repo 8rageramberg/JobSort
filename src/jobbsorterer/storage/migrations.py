@@ -1,0 +1,64 @@
+"""Versioned SQLite migrations, tracked with ``PRAGMA user_version``.
+
+Why: schema changes must be repeatable and never run twice.
+Errors: ``RuntimeError`` if the database is newer than this code.
+"""
+
+import sqlite3
+
+# Append only. Never edit a migration that has been released.
+MIGRATIONS: tuple[str, ...] = (
+    """
+    CREATE TABLE postings (
+        hash TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        title TEXT NOT NULL,
+        company TEXT NOT NULL,
+        location TEXT,
+        deadline TEXT,
+        source_url TEXT,
+        first_seen_at TEXT NOT NULL,
+        run_id TEXT NOT NULL,
+        score INTEGER,
+        prompt_version TEXT,
+        assessment_json TEXT
+    );
+    CREATE TABLE runs (
+        id TEXT PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        status TEXT NOT NULL,
+        n_new INTEGER NOT NULL DEFAULT 0,
+        n_skipped INTEGER NOT NULL DEFAULT 0,
+        error TEXT
+    );
+    """,
+)
+
+
+def current_version(conn: sqlite3.Connection) -> int:
+    """Return the schema version stored in the database."""
+    row = conn.execute("PRAGMA user_version").fetchone()
+    return int(row[0])
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Apply pending migrations in order; return the final version."""
+    version = current_version(conn)
+    if version > len(MIGRATIONS):
+        raise RuntimeError(
+            f"database schema v{version} is newer than this code (v{len(MIGRATIONS)})"
+        )
+    for number, script in enumerate(MIGRATIONS, start=1):
+        if number <= version:
+            continue
+        try:
+            conn.execute("BEGIN")
+            for statement in filter(None, (s.strip() for s in script.split(";"))):
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {number}")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return len(MIGRATIONS)

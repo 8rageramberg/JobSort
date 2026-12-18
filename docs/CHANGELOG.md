@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 3: SqliteRepository, versioned migrations, run log.
 - Step 2: PolicyHttpClient (denylist, robots.txt, pacing, cache, retries) and http isolation policy test.
 - Step 1: domain models, Protocol interfaces, settings, logging, exported JSON Schema, policy tests.
 - Step 0: uv project, ruff, mypy --strict, pytest, pre-commit, Makefile, check_env, doctor, CI, docs, ADR-0001.
