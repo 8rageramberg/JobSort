@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "description": "What the LLM sees: the requirements section and a short description.",
+  "properties": {
+    "about": {
+      "default": "",
+      "title": "About",
+      "type": "string"
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deadline"
+    },
+    "language": {
+      "maxLength": 8,
+      "minLength": 2,
+      "title": "Language",
+      "type": "string"
+    },
+    "requirements": {
+      "title": "Requirements",
+      "type": "string"
+    },
+    "salary_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Salary Text"
+    }
+  },
+  "required": [
+    "requirements",
+    "language"
+  ],
+  "title": "CleanPosting",
+  "type": "object"
+}

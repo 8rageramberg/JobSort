@@ -1,0 +1,79 @@
+{
+  "additionalProperties": false,
+  "description": "LLM output for one posting, validated against this schema.",
+  "properties": {
+    "category": {
+      "minLength": 1,
+      "title": "Category",
+      "type": "string"
+    },
+    "deadline": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Deadline"
+    },
+    "gaps": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Gaps",
+      "type": "array"
+    },
+    "match": {
+      "maxLength": 400,
+      "title": "Match",
+      "type": "string"
+    },
+    "model": {
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "prompt_version": {
+      "minLength": 1,
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "salary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Salary"
+    },
+    "score": {
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Score",
+      "type": "integer"
+    },
+    "senior_risk": {
+      "default": false,
+      "title": "Senior Risk",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "score",
+    "category",
+    "match",
+    "prompt_version",
+    "model"
+  ],
+  "title": "Assessment",
+  "type": "object"
+}

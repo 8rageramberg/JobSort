@@ -1,4 +1,4 @@
-.PHONY: check test doctor
+.PHONY: check test doctor schemas
 
 check:
 	uv run python scripts/check_env.py
@@ -13,3 +13,6 @@ test:
 doctor:
 	uv run python scripts/check_env.py
 	uv run python scripts/doctor.py
+
+schemas:
+	uv run python scripts/export_schemas.py

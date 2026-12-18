@@ -1,0 +1,143 @@
+"""Pydantic models: the only data format in Jobbsorterer.
+
+Why: one schema serves validation, storage, LLM output and the iPhone API.
+Errors: ``pydantic.ValidationError`` on any invalid input.
+"""
+
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Annotated, Literal
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+
+FINN_DOMAIN = "finn.no"
+
+
+def is_finn_host(host: str | None) -> bool:
+    """Return True if ``host`` is finn.no or any subdomain of it."""
+    if not host:
+        return False
+    host = host.lower().rstrip(".")
+    return host == FINN_DOMAIN or host.endswith("." + FINN_DOMAIN)
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PostingRef(_Model):
+    """A reference to a posting from an email alert or the NAV feed.
+
+    ``finn_url`` is shown to the user and never fetched.
+    """
+
+    source: Literal["nav", "finn_email"]
+    title: str = Field(min_length=1)
+    company: str = Field(min_length=1)
+    location: str | None = None
+    seen_at: datetime
+    finn_url: HttpUrl | None = None
+
+    @field_validator("finn_url")
+    @classmethod
+    def _finn_url_must_be_finn(cls, v: HttpUrl | None) -> HttpUrl | None:
+        if v is not None and not is_finn_host(v.host):
+            raise ValueError("finn_url must point to finn.no")
+        return v
+
+
+class ResolvedPosting(_Model):
+    """A posting whose full text location was found. ``text_url`` is never FINN."""
+
+    ref: PostingRef
+    text_url: HttpUrl
+    resolver: str = Field(min_length=1)
+    match_confidence: float = Field(ge=0.0, le=1.0)
+    text_hash: str = Field(min_length=1)
+
+    @field_validator("text_url")
+    @classmethod
+    def _text_url_not_finn(cls, v: HttpUrl) -> HttpUrl:
+        if is_finn_host(urlparse(str(v)).hostname):
+            raise ValueError("text_url must never be a FINN address")
+        return v
+
+
+class CleanPosting(_Model):
+    """What the LLM sees: the requirements section and a short description."""
+
+    requirements: str
+    about: str = ""
+    deadline: date | None = None
+    salary_text: str | None = None
+    language: str = Field(min_length=2, max_length=8)
+
+
+class Assessment(_Model):
+    """LLM output for one posting, validated against this schema."""
+
+    score: int = Field(ge=1, le=10)
+    category: str = Field(min_length=1)
+    match: str = Field(max_length=400)
+    gaps: list[str] = Field(default_factory=list, max_length=3)
+    salary: str | None = None
+    deadline: date | None = None
+    senior_risk: bool = False
+    prompt_version: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+
+
+class Commute(_Model):
+    """Travel time in minutes from home and from the planned home (Oslo)."""
+
+    from_home_min: int = Field(ge=0)
+    from_oslo_min: int = Field(ge=0)
+
+
+class FeedbackTag(StrEnum):
+    """Allowed feedback tags."""
+
+    TOO_SENIOR = "too_senior"
+    WRONG_LOCATION = "wrong_location"
+    BORING_DOMAIN = "boring_domain"
+    EXCITING = "exciting"
+    SALARY_OK = "salary_ok"
+    WRONG_POSTING = "wrong_posting"
+
+
+class Feedback(_Model):
+    """A thumbs up (+1) or down (-1) from the digest or the iPhone."""
+
+    posting_id: str = Field(min_length=1)
+    vote: Literal[1, -1]
+    tags: list[FeedbackTag] = Field(default_factory=list)
+    note: str | None = None
+
+
+class HttpResponse(_Model):
+    """Minimal response returned by ``HttpClient``."""
+
+    url: HttpUrl
+    status: int
+    body: str
+    from_cache: bool = False
+
+
+class FilterDecision(_Model):
+    """Pre-filter verdict; ``reason`` explains drops in the report."""
+
+    keep: bool
+    reason: str
+
+
+PostingId = Annotated[str, Field(min_length=1)]
+
+ALL_MODELS: tuple[type[BaseModel], ...] = (
+    PostingRef,
+    ResolvedPosting,
+    CleanPosting,
+    Assessment,
+    Commute,
+    Feedback,
+)

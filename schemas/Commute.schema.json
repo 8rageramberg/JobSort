@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "description": "Travel time in minutes from home and from the planned home (Oslo).",
+  "properties": {
+    "from_home_min": {
+      "minimum": 0,
+      "title": "From Home Min",
+      "type": "integer"
+    },
+    "from_oslo_min": {
+      "minimum": 0,
+      "title": "From Oslo Min",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "from_home_min",
+    "from_oslo_min"
+  ],
+  "title": "Commute",
+  "type": "object"
+}

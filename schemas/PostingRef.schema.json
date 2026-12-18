@@ -1,0 +1,64 @@
+{
+  "additionalProperties": false,
+  "description": "A reference to a posting from an email alert or the NAV feed.\n\n``finn_url`` is shown to the user and never fetched.",
+  "properties": {
+    "company": {
+      "minLength": 1,
+      "title": "Company",
+      "type": "string"
+    },
+    "finn_url": {
+      "anyOf": [
+        {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finn Url"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Location"
+    },
+    "seen_at": {
+      "format": "date-time",
+      "title": "Seen At",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "nav",
+        "finn_email"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "title",
+    "company",
+    "seen_at"
+  ],
+  "title": "PostingRef",
+  "type": "object"
+}

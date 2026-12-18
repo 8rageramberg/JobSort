@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "FeedbackTag": {
+      "description": "Allowed feedback tags.",
+      "enum": [
+        "too_senior",
+        "wrong_location",
+        "boring_domain",
+        "exciting",
+        "salary_ok",
+        "wrong_posting"
+      ],
+      "title": "FeedbackTag",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A thumbs up (+1) or down (-1) from the digest or the iPhone.",
+  "properties": {
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    },
+    "posting_id": {
+      "minLength": 1,
+      "title": "Posting Id",
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "$ref": "#/$defs/FeedbackTag"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "vote": {
+      "enum": [
+        1,
+        -1
+      ],
+      "title": "Vote",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "posting_id",
+    "vote"
+  ],
+  "title": "Feedback",
+  "type": "object"
+}
