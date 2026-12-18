@@ -21,5 +21,6 @@ class Settings(BaseSettings):
     db_path: Path = Path("data/jobbsorterer.db")
     nav_token: SecretStr | None = None
     user_email: SecretStr | None = None
+    contact: str | None = None
     max_postings_per_call: int = Field(default=100, gt=0)
     max_chars_per_call: int = Field(default=60_000, gt=0)
