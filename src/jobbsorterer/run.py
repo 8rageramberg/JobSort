@@ -44,7 +44,15 @@ def main() -> int:
         mailer = SmtpMailer(user, password, s.digest_to)
         notifiers.append(DigestEmailPublisher(mailer, s.ntfy_min_score))
     if s.ntfy_topic:
-        notifiers.append(NtfyNotifier(http, s.ntfy_topic, s.ntfy_server, s.ntfy_min_score))
+        notifiers.append(
+            NtfyNotifier(
+                http,
+                s.ntfy_topic,
+                s.ntfy_server,
+                s.ntfy_min_score,
+                digest_in_mail=bool(s.digest_to),
+            )
+        )
     if not notifiers:
         print("config error: set JOBBSORTERER_DIGEST_TO and/or JOBBSORTERER_NTFY_TOPIC")
         return 2

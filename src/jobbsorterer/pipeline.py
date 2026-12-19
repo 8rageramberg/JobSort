@@ -46,6 +46,7 @@ ALERTS_EXPECTED_AFTER = time(3, 0)  # FINN alerts arrive around 03:15-03:25 loca
 class RunRepository(Protocol):
     """The repository methods the daily run uses."""
 
+    def last_success_at(self) -> datetime | None: ...
     def start_run(self) -> str: ...
     def finish_run(self, status: str, error: str | None = None) -> None: ...
     def has_seen(self, ref: PostingRef, deadline: date | None) -> bool: ...
@@ -88,6 +89,7 @@ class DailyRun:
     def run(self) -> RunOutcome:
         """Execute the run; expected failures become alerts, never exceptions."""
         out = RunOutcome()
+        since = self._repo.last_success_at()  # before start_run: this run is not a success yet
         self._repo.start_run()
         batch = self._fetch(out)
         if batch is None:
@@ -96,7 +98,12 @@ class DailyRun:
         today = self._now().astimezone(OSLO)
         if not self._alert_since_three(batch, today):
             out.problems.append("no FINN alerts today (none received since 03:00)")
-        warnings = [w for r in batch.search_reports if (w := r.warning)]
+        # Truncation only for alerts first processed in this run (not ones an earlier run saw).
+        warnings = [
+            w
+            for r in batch.search_reports
+            if (r.sent_at is None or since is None or r.sent_at > since) and (w := r.warning)
+        ]
         fresh = [r for r in batch.new if r.source_id and not self._repo.has_seen(r, None)]
         out.n_new = len(fresh)
         kept, dropped = self._prefilter(fresh)
@@ -133,6 +140,7 @@ class DailyRun:
             run_date=today.date(),
             items=items,
             warnings=warnings,
+            problems=list(out.problems),
             n_dropped=len(dropped),
             unscored=unscored,
         )

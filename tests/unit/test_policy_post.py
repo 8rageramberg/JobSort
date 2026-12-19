@@ -76,3 +76,10 @@ def test_request_urls_are_not_logged_so_the_topic_cannot_leak(
             f"https://ntfy.sh/{SECRET}", "x"
         )
     assert SECRET not in caplog.text
+
+
+def test_user_agent_and_robots_name_is_jobbradar() -> None:
+    from jobbsorterer.http.policy_client import ROBOT_AGENT, build_user_agent
+
+    assert build_user_agent().startswith("Jobbradar/")
+    assert ROBOT_AGENT == "Jobbradar"

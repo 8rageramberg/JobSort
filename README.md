@@ -1,3 +1,3 @@
-# Jobbsorterer
+# Jobbradar
 
 Daily job sorter. See `CLAUDE.md` and `docs/PLAN.md`.

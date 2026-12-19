@@ -55,8 +55,12 @@ class FakeSource:
 class FakeRepo:
     def __init__(self, seen: set[str] | None = None) -> None:
         self.seen = seen or set()
+        self.last_ok: datetime | None = None
         self.saved: dict[str, Assessment | None] = {}
         self.status: str | None = None
+
+    def last_success_at(self) -> datetime | None:
+        return self.last_ok
 
     def start_run(self) -> str:
         return "r"
@@ -227,3 +231,24 @@ def test_no_postings_but_alert_arrived_sends_zero_heartbeat() -> None:
     n, _, scorer = run(batch([]))
     assert scorer.calls == 0
     assert n.reports[0].items == []
+
+
+def test_truncation_warnings_only_for_alerts_processed_in_this_run() -> None:
+    old = SearchReport(search_name="Old", listed=30, total=45, sent_at=ALERT_AT - timedelta(days=1))
+    new = SearchReport(search_name="New", listed=30, total=41, sent_at=ALERT_AT)
+    repo = FakeRepo()
+    repo.last_ok = ALERT_AT - timedelta(hours=20)  # yesterday's run already saw "Old"
+    n, _, _ = run(batch([ref(1)], [old, new]), repo=repo)
+    assert n.reports[0].warnings == ["⚠ New: 30 of 41 listed"]
+
+
+def test_all_truncation_warnings_shown_on_the_first_run() -> None:
+    old = SearchReport(search_name="Old", listed=30, total=45, sent_at=ALERT_AT - timedelta(days=1))
+    new = SearchReport(search_name="New", listed=30, total=41, sent_at=ALERT_AT)
+    n, _, _ = run(batch([ref(1)], [old, new]))  # no earlier successful run
+    assert len(n.reports[0].warnings) == 2
+
+
+def test_health_problems_are_in_the_report_too() -> None:
+    n, _, _ = run(batch([ref(1)]), FakeScorer(error=ScoringAuthError("not logged in")))
+    assert any("not logged in" in p for p in n.reports[0].problems)

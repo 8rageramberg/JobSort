@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from email import policy
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -29,6 +30,65 @@ _SEPARATOR = re.compile(r"^-{20,}\s*$", re.MULTILINE)
 _URL = re.compile(r"Flere detaljer:\s*(https://www\.finn\.no/(\d+))\S*")
 _SEARCH = re.compile(r"i søket:\s*(.+)")
 _HITS = re.compile(r"(\d+) nye treff")
+
+
+class _TitleParser(HTMLParser):
+    """Reads the HTML part: per ad ``<a href=..finn.no%2F<id>..><h3>headline</h3></a>
+    <p>Company, Job title</p><p>Location</p>``. Collects ``id -> (headline, "Company, Title")``.
+    """
+
+    _ID = re.compile(r"finn\.no(?:%2F|/)(\d{6,})")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ads: dict[str, tuple[str, str]] = {}
+        self._id: str | None = None
+        self._tag: str | None = None
+        self._headline = ""
+        self._buf = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            m = self._ID.search(dict(attrs).get("href") or "")
+            if m and self._id != m.group(1):
+                self._id, self._headline = m.group(1), ""
+        if tag in ("h3", "p"):
+            self._tag, self._buf = tag, ""
+
+    def handle_data(self, data: str) -> None:
+        if self._tag:
+            self._buf += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != self._tag:
+            return
+        text = " ".join(self._buf.split())
+        if tag == "h3":
+            self._headline = text
+        elif self._id and self._headline and self._id not in self.ads and text:
+            self.ads[self._id] = (self._headline, text)  # first <p> after the headline
+        self._tag = None
+
+
+def _job_titles(msg: EmailMessage) -> dict[str, str]:
+    """Map FINN ad id to job title from the HTML part; empty if there is none or it differs.
+
+    The first ``<p>`` is ``Company, Job title``; the company is known from the text part, so
+    it is stripped there (``strip_company``).
+    """
+    part = msg.get_body(preferencelist=("html",))
+    if part is None:
+        return {}
+    parser = _TitleParser()
+    parser.feed(str(part.get_content()))
+    return {i: p for i, (_h, p) in parser.ads.items()}
+
+
+def _strip_company(line: str, company: str) -> str | None:
+    prefix = company + ", "
+    if line.startswith(prefix) and line[len(prefix) :].strip():
+        return line[len(prefix) :].strip()
+    return None
 
 
 class FinnEmailError(Exception):
@@ -94,6 +154,7 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
     search_name = search.group(1).strip() if search else None
     refs: list[PostingRef] = []
     expected = 0
+    html_lines = _job_titles(msg)
     for block in _SEPARATOR.split(text):
         url = _URL.search(block)
         if url is None:
@@ -107,10 +168,12 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
         title = lines[-2]
         if not title or not company.strip():
             continue
+        job_title = _strip_company(html_lines.get(url.group(2), ""), company.strip())
         refs.append(
             PostingRef(
                 source="finn_email",
-                title=title,
+                title=job_title or title,
+                headline=title,
                 company=company.strip(),
                 location=location.strip() or None,
                 seen_at=now,

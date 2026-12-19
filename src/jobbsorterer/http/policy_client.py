@@ -22,7 +22,7 @@ import httpx
 from jobbsorterer.domain.interfaces import PolicyViolation
 from jobbsorterer.domain.models import HttpResponse, is_finn_host
 
-ROBOT_AGENT = "Jobbsorterer"
+ROBOT_AGENT = "Jobbradar"
 _ALLOW_ALL = ["User-agent: *", "Allow: /"]
 _DISALLOW_ALL = ["User-agent: *", "Disallow: /"]
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
@@ -32,7 +32,7 @@ WRITE_ALLOWLIST = frozenset({"ntfy.sh"})
 
 def build_user_agent(contact: str | None = None) -> str:
     """Build the User-Agent; ``contact`` is optional and comes from local config."""
-    base = "Jobbsorterer/0.1 (personal non-commercial job search tool; respects robots.txt"
+    base = "Jobbradar/0.1 (personal non-commercial job search tool; respects robots.txt"
     return base + (f"; contact: {contact})" if contact else ")")
 
 

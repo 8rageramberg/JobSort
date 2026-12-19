@@ -71,15 +71,23 @@ class SqliteRepository:
         )
         self._run_id = None
 
+    def last_success_at(self) -> datetime | None:
+        """Start time of the most recent finished run with status ok (None if there is none)."""
+        row = self._conn.execute("SELECT MAX(started_at) FROM runs WHERE status = 'ok'").fetchone()
+        return datetime.fromisoformat(row[0]) if row and row[0] else None
+
     # -- Repository ---------------------------------------------------------
 
     def has_seen(self, ref: PostingRef, deadline: date | None) -> bool:
-        """True if this posting is already stored. Call before scoring to save tokens."""
+        """True if this posting is already stored (same hash or same source id).
+
+        Call before scoring to save tokens.
+        """
         row = self._conn.execute(
-            "SELECT 1 FROM postings WHERE hash = ?",
-            (posting_hash(ref.title, ref.company, deadline),),
+            "SELECT 1 FROM postings WHERE hash = ? OR (source = ? AND source_id = ?)",
+            (posting_hash(ref.title, ref.company, deadline), ref.source, ref.source_id),
         )
-        return row.fetchone() is not None
+        return row.fetchone() is not None  # same source id = same posting, whatever its title
 
     def save(self, ref: PostingRef, deadline: date | None, assessment: Assessment | None) -> None:
         """Store a posting once; the hash is computed here, never by the caller.

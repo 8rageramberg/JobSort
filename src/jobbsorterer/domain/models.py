@@ -1,4 +1,4 @@
-"""Pydantic models: the only data format in Jobbsorterer.
+"""Pydantic models: the only data format in Jobbradar.
 
 Why: one schema serves validation, storage, LLM output and the iPhone API.
 Errors: ``pydantic.ValidationError`` on any invalid input.
@@ -33,7 +33,8 @@ class PostingRef(_Model):
     """
 
     source: Literal["nav", "finn_email"]
-    title: str = Field(min_length=1)
+    title: str = Field(min_length=1)  # the job title; falls back to the headline if unknown
+    headline: str | None = None  # the advertiser's ad headline (FINN email), for reference
     company: str = Field(min_length=1)
     location: str | None = None
     seen_at: datetime
@@ -161,7 +162,8 @@ class DailyReport(_Model):
 
     run_date: date
     items: list[ScoredPosting] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # truncation, limit; shown in push + digest
+    problems: list[str] = Field(default_factory=list)  # health problems; shown in the digest
     n_dropped: int = 0  # new postings removed by the pre-filter
     unscored: bool = False  # True when scoring failed or hit the limit
 

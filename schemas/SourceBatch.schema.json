@@ -24,6 +24,18 @@
           "default": null,
           "title": "Finn Url"
         },
+        "headline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Headline"
+        },
         "location": {
           "anyOf": [
             {

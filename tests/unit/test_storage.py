@@ -159,3 +159,31 @@ def test_upgrade_from_v1_keeps_existing_data(tmp_path: Path) -> None:
     repo = SqliteRepository(tmp_path / "old.db")
     assert repo.count_postings() == 1
     assert current_version(repo._conn) == len(MIGRATIONS)
+
+
+def test_same_source_id_is_the_same_posting_even_if_the_title_changed(tmp_path: Path) -> None:
+    repo = SqliteRepository(tmp_path / "db.sqlite")
+    old = PostingRef(source="finn_email", title="Ad headline", company="Acme AS",
+                     seen_at=NOW, source_id="483077929")  # fmt: skip
+    new = old.model_copy(update={"title": "Data Engineer", "headline": "Ad headline"})
+    repo.start_run()
+    repo.save(old, None, None)
+    assert repo.has_seen(new, None)  # parsed with the job title later: still the same ad
+    repo.save(new, None, None)
+    assert repo.count_postings() == 1
+    other = new.model_copy(update={"source_id": "999", "title": "Other", "company": "Other AS"})
+    assert not repo.has_seen(other, None)
+
+
+def test_last_success_at_ignores_failed_and_running_runs(tmp_path: Path) -> None:
+    repo = SqliteRepository(tmp_path / "db.sqlite")
+    assert repo.last_success_at() is None
+    repo.start_run()
+    repo.finish_run("failed", "x")
+    assert repo.last_success_at() is None
+    repo.start_run()
+    repo.finish_run("ok")
+    first = repo.last_success_at()
+    assert first is not None
+    repo.start_run()  # running, not a success yet
+    assert repo.last_success_at() == first

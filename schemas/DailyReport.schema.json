@@ -103,6 +103,18 @@
           "default": null,
           "title": "Finn Url"
         },
+        "headline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Headline"
+        },
         "location": {
           "anyOf": [
             {
@@ -207,6 +219,13 @@
       "default": 0,
       "title": "N Dropped",
       "type": "integer"
+    },
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
     },
     "run_date": {
       "format": "date",

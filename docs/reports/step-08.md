@@ -19,3 +19,86 @@ Limit usage: 1 `claude -p` call (the kickstarted run; 41 postings).
 Risks found: FOUND AND FIXED: the first live run logged the full POST URL, including the ntfy topic, to `data/logs/daily.err.log` (httpx logs request URLs at INFO). Fix: httpx/httpcore loggers set to WARNING in `configure_logging`, regression test added, the log file emptied (it was local and gitignored; the topic was never committed). Not re-verified in a scheduled run yet; check the next log for the topic. Also: the push shows job titles and companies on a public service protected only by the topic name; the app password can now also send mail from the job account; a limit-hit or login failure leaves postings unscored for up to 2 days of lookback; two alerts of the same search on one day each produce a warning line.
 Test push title is now neutral ("Jobbsorterer test"); "problem" is only used for real health alerts.
 Next step needs: nothing for the install (done). Watch the next 3 mornings; put `JOBBSORTERER_DIGEST_TO` and the ntfy topic in `.env` (one-liner in RUNBOOK), then ask me for the live test push; install the launchd job; step 7 gate on Tuesday.
+
+
+## Step 8 addendum: push and digest format (2026-12-19) | STATUS: DONE (format); step 8 gate still pending
+
+NOT DONE / FAILED:
+- Not renamed to "Jobbradar": the Python package `jobbsorterer`, the `JOBBSORTERER_*` env prefix, the launchd label `com.jobbsorterer.daily`, the repo name, CLAUDE.md and older docs/reports. Renaming them touches imports, `.env`, the installed job and your own CLAUDE.md; say so if you want it.
+- No live push sent (as asked). Samples below use made-up postings.
+
+Gate: n/a (format change). Evidence: `make check` green, 236 tests (22 new or rewritten for these formats); samples rendered by the real code below.
+Done:
+- Push (ntfy): JSON publish to the server root, so the topic is in the body and not in a URL; title "Jobbradar · N strong matches" (singular for 1), "Jobbradar · no strong matches today" at low priority for N = 0, high priority if any score >= 9; per item `score  title · company · location` plus a why-line (first sentence, max 8 words); footer "X scored · Y filtered · digest in mail" (the "digest in mail" part only if `JOBBSORTERER_DIGEST_TO` is set); up to 3 "Open <company>" view buttons instead of raw links. Health alerts keep "Jobbradar problem"; the test push is "Jobbradar test".
+- Digest: warnings (health problems and truncation) on top only if any; sections Strong (7+) and Maybe (5-6) with score, job title, company, location, deadline if known, two sentences of match text, gaps and link; then one line for the rest; metadata-only note at the bottom. Subject "Jobbradar <date>: N strong matches".
+- Job title vs headline: the FINN alert's HTML part has `<h3>headline</h3><p>Company, Job title</p><p>Location</p>`; the text part only has the headline. `PostingRef` now has `title` (job title, falls back to the headline) and `headline`; the parser reads the HTML for titles and the text part for everything else. New scrubbed fixture `tests/fixtures/finn_email/alert_it_alt_final_html.eml` (a real alert, 30 of 30 entries, 28 with a different job title); the raw copy was deleted. Side effect, an improvement: the pre-filter and the scorer now see the job title, so e.g. "Senior Data Platform Engineer" (hidden behind the headline "Data beveger Oslo") is now dropped by the seniority rule (test added).
+- Truncation warnings only for alerts first processed in this run: alerts sent before the previous successful run are skipped (`SqliteRepository.last_success_at`).
+- Renamed to "Jobbradar": push and digest titles, email sender display name ("Jobbradar <job account>"), User-Agent and robots.txt agent name, README, package docstrings.
+Decisions: no new ADR.
+Deviations from plan: none beyond the rename scope above.
+Tests: green, 236 passed. Existing tests I had to change, all my own from this step and justified by the requested format: the push and digest assertions in `tests/unit/test_notify.py` (old push was plain text with the topic in the URL; now JSON with the topic in the body) and the `FakeRepo` in `tests/unit/test_pipeline.py` (the repository interface gained `last_success_at`). No other test changed. `make schemas` was run for the new `headline` and `problems` fields.
+Limit usage: 0
+Risks found: `has_seen` now also matches on (source, source_id). Without this, today's 41 stored postings (saved under the old headline titles) would have been scored and pushed again tomorrow, because the dedupe hash includes the title. Postings stored earlier keep their headline as title in the database. The installed launchd job needs no reinstall; it runs the repo code.
+
+### Sample push (made-up postings)
+```
+title: Jobbradar · 3 strong matches | priority: 3
+8  Research Engineer, AI · DNV · Oslo
+   LLM eval in research team, open to grads
+8  AI Engineer · DNB · Oslo
+   GenAI and agents work, but asks for relevant…
+7  Data Engineer · Posten Bring AS · Oslo
+   Good data platform fit for a graduate profile
+⚠ Utvikling: 30 of 41 listed
+7 scored · 19 filtered · digest in mail
+buttons: ['Open DNV', 'Open DNB', 'Open Posten Bring AS']
+```
+### Sample digest, text part (made-up postings)
+```
+=== DIGESTSubject: Jobbradar 2026-12-21: 3 strong matches
+
+Jobbradar 2026-12-21: 3 strong matches
+
+⚠ Utvikling: 30 of 41 listed
+
+STRONG (7+) (3)
+
+8  Research Engineer, AI
+   DNV · Oslo · deadline 2027-01-15
+   LLM eval in research team, open to grads. Strong overlap with your thesis work.
+   Gaps: Production ML
+   https://www.finn.no/483000001
+
+8  AI Engineer
+   DNB · Oslo
+   GenAI and agents work, but asks for relevant experience. Capped at 5/10 would apply if required.
+   Gaps: 2+ years experience
+   https://www.finn.no/483000002
+
+7  Data Engineer
+   Posten Bring AS · Oslo
+   Good data platform fit for a graduate profile. Mostly Azure.
+   https://www.finn.no/483000003
+
+MAYBE (5-6) (2)
+
+6  Systemutvikler
+   Kongsberg Digital · Oslo
+   Solid developer role, domain less relevant. Some overlap in Python.
+   Gaps: Embedded
+   https://www.finn.no/483000004
+
+5  Utvikler
+   Acme AS · Oslo
+   Generic development role. Little AI content.
+   https://www.finn.no/483000005
+
+2 more scored below 5 · 19 filtered
+
+Scores are based on email metadata only (job title, company, location) until the full posting text is available (step 9).
+```
+### Sample push with no strong matches
+```
+title: Jobbradar · no strong matches today | priority: 2
+2 scored · 19 filtered · digest in mail
+```

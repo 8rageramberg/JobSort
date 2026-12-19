@@ -1,71 +1,102 @@
 """NtfyNotifier: phone push through ntfy.sh, sent only via ``PolicyHttpClient.post``.
 
-Why: a push is the fastest way to see the day's best postings and any broken run. The topic is
-a secret (anyone who knows it can read the pushes): it comes from ``.env``, is never logged and
-never appears in error messages. Content: counts, ``score · title · company`` and a link; no
-posting text, no personal data. Errors: ``OSError`` if delivery fails, ``PolicyViolation`` if
-the configured server is not allowlisted.
+Why: a push is the fastest way to see the day's best postings and any broken run. It is
+published as JSON to the server root, so the secret topic (from ``.env``) sits in the body, not
+in a URL that could be logged. Content: counts, ``score  title · company · location``, a short
+why-line and "Open <company>" buttons; no posting text, no personal data.
+Errors: ``OSError`` if delivery fails, ``PolicyViolation`` if the server is not allowlisted.
 """
+
+import json
+from typing import Any
 
 from pydantic import SecretStr
 
 from jobbsorterer.domain.interfaces import HttpPoster
 from jobbsorterer.domain.models import DailyReport, HealthAlert
-from jobbsorterer.notify.format import line, link, scored
+from jobbsorterer.notify.format import APP_NAME, STRONG_MIN, link, score_of, scored, where, why
 
-TOP_N = 3
+TOP_N = 3  # items in the push, and ntfy allows at most 3 action buttons
+HIGH_SCORE = 9
+LOW, DEFAULT, HIGH = 2, 3, 4  # ntfy priorities (1 min .. 5 max)
 
 
 class NtfyNotifier:
     """``Notifier`` that pushes to a private ntfy topic."""
 
     def __init__(
-        self, client: HttpPoster, topic: SecretStr, server: str = "https://ntfy.sh",
-        min_score: int = 7,
-    ) -> None:  # fmt: skip
+        self,
+        client: HttpPoster,
+        topic: SecretStr,
+        server: str = "https://ntfy.sh",
+        min_score: int = STRONG_MIN,
+        digest_in_mail: bool = True,
+    ) -> None:
         self._client = client
         self._topic = topic
         self._server = server.rstrip("/")
         self._min_score = min_score
+        self._digest_in_mail = digest_in_mail
 
-    def render(self, report: DailyReport) -> str:
-        """The push text for a daily report."""
+    def render(self, report: DailyReport) -> dict[str, Any]:
+        """The push as ntfy JSON fields (without the topic)."""
         ranked = scored(report)
-        good = [i for i in ranked if i.assessment and i.assessment.score >= self._min_score]
+        strong = [i for i in ranked if score_of(i) >= self._min_score]
+        n = len(strong)
         if report.unscored:
-            head = f"{len(report.items)} new postings, NOT scored today"
+            title, priority = f"{APP_NAME} · {len(report.items)} new, not scored", DEFAULT
+        elif n == 0:
+            title, priority = f"{APP_NAME} · no strong matches today", LOW
         else:
-            head = (
-                f"{len(good)} new postings scored {self._min_score}+ (of {len(report.items)} new)"
-            )
-        lines = [head]
-        for n, item in enumerate(good[:TOP_N], start=1):
-            lines.append(f"{n}. {line(item)}")
+            title = f"{APP_NAME} · {n} strong match{'es' if n != 1 else ''}"
+            priority = HIGH if any(score_of(i) >= HIGH_SCORE for i in strong) else DEFAULT
+        lines: list[str] = []
+        actions: list[dict[str, str]] = []
+        for item in strong[:TOP_N]:
+            lines.append(f"{score_of(item)}  {where(item)}")
+            if item.assessment and item.assessment.match.strip():
+                lines.append(f"   {why(item.assessment.match)}")
             if url := link(item):
-                lines.append(f"   {url}")
+                label = f"Open {item.ref.company}"
+                actions.append({"action": "view", "label": label[:30], "url": url})
         lines += report.warnings
-        return "\n".join(lines)
+        footer = f"{len(ranked)} scored · {report.n_dropped} filtered"
+        lines.append(footer + (" · digest in mail" if self._digest_in_mail else ""))
+        payload: dict[str, Any] = {
+            "title": title,
+            "message": "\n".join(lines),
+            "priority": priority,
+        }
+        if actions:
+            payload["actions"] = actions
+        return payload
 
     def notify(self, report: DailyReport) -> None:
-        """Push the daily summary. The top link opens when the push is tapped."""
-        good = [i for i in scored(report) if i.assessment and i.assessment.score >= self._min_score]
-        headers = {"Title": "Jobbsorterer", "Priority": "default"}
-        if good and (url := link(good[0])):
-            headers["Click"] = url
-        self._send(self.render(report), headers)
+        """Push the daily summary."""
+        self._send(self.render(report))
 
     def alert(self, alert: HealthAlert) -> None:
         """Push a health alert (high priority), also when there are no postings."""
-        body = "\n".join(f"⚠ {p}" for p in alert.problems)
-        self._send(body, {"Title": "Jobbsorterer problem", "Priority": "high", "Tags": "warning"})
+        self._send(
+            {
+                "title": f"{APP_NAME} problem",
+                "message": "\n".join(f"⚠ {p}" for p in alert.problems),
+                "priority": HIGH,
+                "tags": ["warning"],
+            }
+        )
 
     def send_test(self) -> None:
         """Push a neutral test message (not a health alert)."""
         self._send(
-            "Test push from Jobbsorterer. Nothing is wrong.",
-            {"Title": "Jobbsorterer test", "Priority": "low", "Tags": "white_check_mark"},
+            {
+                "title": f"{APP_NAME} test",
+                "message": "Test push. Nothing is wrong.",
+                "priority": LOW,
+                "tags": ["white_check_mark"],
+            }
         )
 
-    def _send(self, body: str, headers: dict[str, str]) -> None:
-        url = f"{self._server}/{self._topic.get_secret_value()}"
-        self._client.post(url, body, headers)
+    def _send(self, payload: dict[str, Any]) -> None:
+        body = json.dumps({"topic": self._topic.get_secret_value(), **payload}, ensure_ascii=False)
+        self._client.post(self._server + "/", body, {"Content-Type": "application/json"})

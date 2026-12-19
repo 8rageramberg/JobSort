@@ -128,3 +128,47 @@ def test_all_alerts_does_not_raise_on_bad_alert() -> None:
 def test_html_is_never_the_parsed_part() -> None:
     a = parse_alert(FIXTURE.read_bytes())
     assert a.mime_part == "text/plain"
+
+
+HTML_FIXTURE = Path("tests/fixtures/finn_email/alert_it_alt_final_html.eml")
+
+
+def test_html_fixture_parses_100_percent_with_job_titles() -> None:
+    a = parse_alert(HTML_FIXTURE.read_bytes())
+    assert (a.expected, len(a.refs), a.parse_rate) == (30, 30, 1.0)
+    assert (a.search_name, a.total_hits) == ("IT ALT FINAL", 67)
+    by_id = {r.source_id: r for r in a.refs}
+    r = by_id["483077929"]
+    assert r.title == "Senior Data Platform Engineer"  # job title from the HTML part
+    assert r.headline == "Data beveger Oslo"  # advertiser headline kept for reference
+    assert r.company == "Sporveien AS"
+    assert sum(1 for x in a.refs if x.title != x.headline) >= 28
+
+
+def test_title_with_company_ampersand_and_dash_is_decoded() -> None:
+    by_id = {r.source_id: r for r in parse_alert(HTML_FIXTURE.read_bytes()).refs}
+    r = by_id["483055187"]
+    assert r.company == "ECIT F&A Tech AS"
+    assert r.title.startswith("Analytics Engineer – bygg datamodellen")
+
+
+def test_without_html_part_title_falls_back_to_headline() -> None:
+    for r in parse_alert(FIXTURE.read_bytes()).refs:  # the text-only fixture
+        assert r.title == r.headline
+
+
+def test_html_never_changes_the_parse_rate() -> None:
+    a, b = parse_alert(HTML_FIXTURE.read_bytes()), parse_alert(FIXTURE.read_bytes())
+    assert a.parse_rate == b.parse_rate == 1.0
+
+
+def test_senior_title_from_html_reaches_the_prefilter() -> None:
+    from datetime import date
+
+    from jobbsorterer.domain.models import CleanPosting
+    from jobbsorterer.filter.rules import RuleFilter, load_filter_config
+
+    flt = RuleFilter(load_filter_config(Path("config/filters.yaml")), date(2026, 12, 19))
+    stub = CleanPosting(requirements="", language="no")
+    by_id = {r.source_id: r for r in parse_alert(HTML_FIXTURE.read_bytes()).refs}
+    assert not flt.decide(by_id["483077929"], stub).keep  # "Senior ..." was hidden by the headline

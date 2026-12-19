@@ -54,7 +54,7 @@ class SmtpMailer:
         if not _ADDRESS.match(to) or to.strip().casefold() != self._allowed:
             raise PolicyViolation("mail may only be sent to the configured digest address")
         msg = EmailMessage()
-        msg["From"] = self._user
+        msg["From"] = f"Jobbradar <{self._user}>"
         msg["To"] = self.recipient
         msg["Subject"] = subject.replace("\r", " ").replace("\n", " ")
         msg.set_content(text)
