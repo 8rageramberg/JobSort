@@ -117,11 +117,28 @@ class Feedback(_Model):
     note: str | None = None
 
 
+class SearchReport(_Model):
+    """How many ads one alert listed versus how many the source says matched.
+
+    FINN lists at most 30 ads per alert; ``total > listed`` means ads were lost.
+    """
+
+    search_name: str | None
+    listed: int = Field(ge=0)
+    total: int | None = Field(default=None, ge=0)
+
+    @property
+    def truncated(self) -> bool:
+        """True when the alert says more ads matched than it listed."""
+        return self.total is not None and self.total > self.listed
+
+
 class SourceBatch(_Model):
     """What a ``Source`` delivers: active postings and ids that must be removed."""
 
     new: list[PostingRef] = Field(default_factory=list)
     inactive_ids: list[str] = Field(default_factory=list)
+    search_reports: list[SearchReport] = Field(default_factory=list)
 
 
 class ScoringItem(_Model):
@@ -189,6 +206,7 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     Assessment,
     Commute,
     Feedback,
+    SearchReport,
     SourceBatch,
     ScoringItem,
     ScoringResult,

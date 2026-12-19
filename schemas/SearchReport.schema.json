@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "description": "How many ads one alert listed versus how many the source says matched.\n\nFINN lists at most 30 ads per alert; ``total > listed`` means ads were lost.",
+  "properties": {
+    "listed": {
+      "minimum": 0,
+      "title": "Listed",
+      "type": "integer"
+    },
+    "search_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Search Name"
+    },
+    "total": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Total"
+    }
+  },
+  "required": [
+    "search_name",
+    "listed"
+  ],
+  "title": "SearchReport",
+  "type": "object"
+}

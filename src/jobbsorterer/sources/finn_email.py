@@ -20,7 +20,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from jobbsorterer.domain.models import PostingRef, SourceBatch
+from jobbsorterer.domain.models import PostingRef, SearchReport, SourceBatch
 
 SENDER = "agent@finn.no"
 MIN_PARSE_RATE = 0.8
@@ -43,6 +43,15 @@ class ParsedAlert(BaseModel):
     total_hits: int | None
     expected: int
     refs: list[PostingRef]
+    mime_part: str = "text/plain"
+    sent_at: str | None = None
+
+    @property
+    def report(self) -> SearchReport:
+        """Listed-versus-total numbers for this alert (truncation detection)."""
+        return SearchReport(
+            search_name=self.search_name, listed=self.expected, total=self.total_hits
+        )
 
     @property
     def parse_rate(self) -> float:
@@ -51,8 +60,9 @@ class ParsedAlert(BaseModel):
 
 
 def _body_text(msg: EmailMessage) -> str:
+    """The text/plain part, for the fixture and live mail alike (HTML is never parsed)."""
     part = msg.get_body(preferencelist=("plain",))
-    if part is None:
+    if part is None or part.get_content_type() != "text/plain":
         raise FinnEmailError("alert has no text/plain part")
     return str(part.get_content()).replace("\r\n", "\n")
 
@@ -102,6 +112,8 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
         total_hits=int(hits.group(1)) if hits else None,
         expected=expected,
         refs=refs,
+        mime_part="text/plain",
+        sent_at=str(msg["Date"]) if msg["Date"] else None,
     )
 
 
@@ -140,36 +152,53 @@ class FinnEmailSource:
 
     def count_alerts(self) -> int:
         """Number of FINN alert messages in the window (used by the live check)."""
-        conn, ids = self._search()
+        conn, ids = self._search(self._since_days)
         try:
             return len(ids)
         finally:
             self._close(conn)
 
+    def all_alerts(self) -> list[ParsedAlert]:
+        """Parse every FINN alert in the mailbox, read-only, without any filtering or saving.
+
+        Used by the gate-check script; unlike ``fetch_new`` it never raises on a bad parse rate.
+        """
+        return self._read(None, strict=False)
+
     def fetch_new(self) -> SourceBatch:
-        """Parse all alerts in the window; dedupe by FINN ad id."""
-        conn, ids = self._search()
+        """Parse all alerts in the window; dedupe by FINN ad id (first search wins).
+
+        ``search_reports`` has one entry per alert so the digest can warn about truncation.
+        """
+        alerts = self._read(self._since_days, strict=True)
+        seen: dict[str, PostingRef] = {}
+        for alert in alerts:
+            for ref in alert.refs:
+                if ref.source_id:
+                    seen.setdefault(ref.source_id, ref)
+        return SourceBatch(new=list(seen.values()), search_reports=[a.report for a in alerts])
+
+    def _read(self, since_days: int | None, strict: bool) -> list[ParsedAlert]:
+        conn, ids = self._search(since_days)
         try:
-            seen: dict[str, PostingRef] = {}
+            alerts: list[ParsedAlert] = []
             for mid in ids:
                 status, data = conn.fetch(mid.decode(), "(BODY.PEEK[])")
                 raw = data[0][1] if status == "OK" and data and isinstance(data[0], tuple) else None
                 if not isinstance(raw, bytes):
                     raise FinnEmailError("could not fetch a message")
                 parsed = parse_alert(raw)
-                if parsed.expected == 0 or parsed.parse_rate < MIN_PARSE_RATE:
+                if strict and (parsed.expected == 0 or parsed.parse_rate < MIN_PARSE_RATE):
                     raise FinnEmailError(
                         f"alert unreadable: {len(parsed.refs)} of {parsed.expected} entries "
                         f"parsed (minimum {MIN_PARSE_RATE:.0%})"
                     )
-                for ref in parsed.refs:
-                    if ref.source_id:
-                        seen.setdefault(ref.source_id, ref)
-            return SourceBatch(new=list(seen.values()))
+                alerts.append(parsed)
+            return alerts
         finally:
             self._close(conn)
 
-    def _search(self) -> tuple[ImapConnection, list[bytes]]:
+    def _search(self, since_days: int | None) -> tuple[ImapConnection, list[bytes]]:
         if not self._user or not self._password:
             raise FinnEmailError("IMAP credentials missing in .env")
         conn = self._connect()
@@ -178,8 +207,11 @@ class FinnEmailSource:
             status, _ = conn.select("INBOX", readonly=True)
             if status != "OK":
                 raise FinnEmailError("could not open INBOX read-only")
-            since = (datetime.now(UTC) - timedelta(days=self._since_days - 1)).strftime("%d-%b-%Y")
-            status, data = conn.search(None, "FROM", f'"{SENDER}"', "SINCE", since)
+            criteria = ["FROM", f'"{SENDER}"']
+            if since_days is not None:
+                since = (datetime.now(UTC) - timedelta(days=since_days - 1)).strftime("%d-%b-%Y")
+                criteria += ["SINCE", since]
+            status, data = conn.search(None, *criteria)
         except imaplib.IMAP4.error:
             self._close(conn)
             raise FinnEmailError("IMAP login or search failed") from None

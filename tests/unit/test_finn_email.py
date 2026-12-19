@@ -33,8 +33,9 @@ def test_unknown_layout_lowers_parse_rate() -> None:
 
 
 class FakeImap:
-    def __init__(self, raw: bytes, bad: bool = False) -> None:
-        self.raw, self.bad = raw, bad
+    def __init__(self, raw: bytes | list[bytes], bad: bool = False) -> None:
+        self.raws = [raw] if isinstance(raw, bytes) else raw
+        self.bad = bad
         self.calls: list[str] = []
 
     def login(self, user: str, password: str) -> tuple[str, list[bytes]]:
@@ -47,11 +48,14 @@ class FakeImap:
 
     def search(self, charset: None, *criteria: str) -> tuple[str, list[bytes]]:
         self.calls.append("search")
-        return "OK", [b"1 2"]
+        return "OK", [b" ".join(str(i + 1).encode() for i in range(len(self.raws)))]
 
     def fetch(self, message_set: str, message_parts: str) -> tuple[str, list[object]]:
         self.calls.append(f"fetch {message_parts}")
-        return "OK", [(b"1 (BODY[] {1}", b"garbage" if self.bad else self.raw), b")"]
+        return "OK", [
+            (b"1 (BODY[] {1}", b"garbage" if self.bad else self.raws[int(message_set) - 1]),
+            b")",
+        ]
 
     def logout(self) -> tuple[str, list[bytes]]:
         self.calls.append("logout")
@@ -59,7 +63,8 @@ class FakeImap:
 
 
 def test_source_is_readonly_peek_and_dedupes() -> None:
-    fake = FakeImap(FIXTURE.read_bytes())
+    raw = FIXTURE.read_bytes()
+    fake = FakeImap([raw, raw])
     batch = FinnEmailSource("u", "p", connect=lambda: fake).fetch_new()
     assert len(batch.new) == 30  # the same alert twice collapses by ad id
     assert "select readonly=True" in fake.calls
@@ -77,3 +82,49 @@ def test_low_parse_rate_raises() -> None:
 def test_missing_credentials() -> None:
     with pytest.raises(FinnEmailError):
         FinnEmailSource(None, None).count_alerts()
+
+
+def _variant(name: str, total: int, swap: tuple[str, str] | None = None) -> bytes:
+    raw = FIXTURE.read_bytes().decode()
+    raw = raw.replace("s=C3=B8ket: IT ALT", f"s=C3=B8ket: {name}")
+    raw = raw.replace("52 nye treff", f"{total} nye treff")
+    if swap:
+        raw = raw.replace(*swap)
+    return raw.encode()
+
+
+def test_truncation_detected_when_n_exceeds_listed() -> None:
+    a = parse_alert(FIXTURE.read_bytes())  # says 52 hits, lists 30
+    assert a.report.truncated
+    assert (a.report.search_name, a.report.listed, a.report.total) == ("IT ALT", 30, 52)
+
+
+def test_not_truncated_when_n_equals_listed() -> None:
+    assert not parse_alert(_variant("Data AI", 30)).report.truncated
+
+
+def test_several_searches_tagged_deduped_and_reported() -> None:
+    first = _variant("Data AI", 30)  # overlaps fully with the second on purpose
+    second = _variant("Utvikling", 52, swap=("finn.no/483053657", "finn.no/999000111"))
+    fake = FakeImap([first, second])
+    batch = FinnEmailSource("u", "p", connect=lambda: fake).fetch_new()
+    by_id = {r.source_id: r for r in batch.new}
+    assert len(batch.new) == 31  # 30 shared ids collapse, 1 new id from the second search
+    assert by_id["483055689"].search_name == "Data AI"  # first search wins on overlap
+    assert by_id["999000111"].search_name == "Utvikling"
+    assert [(r.search_name, r.listed, r.total, r.truncated) for r in batch.search_reports] == [
+        ("Data AI", 30, 30, False),
+        ("Utvikling", 30, 52, True),
+    ]
+
+
+def test_all_alerts_does_not_raise_on_bad_alert() -> None:
+    fake = FakeImap([FIXTURE.read_bytes(), b"garbage"])
+    alerts = FinnEmailSource("u", "p", connect=lambda: fake).all_alerts()
+    assert [a.parse_rate for a in alerts] == [1.0, 1.0]  # garbage has no entries -> rate 1.0
+    assert alerts[1].expected == 0
+
+
+def test_html_is_never_the_parsed_part() -> None:
+    a = parse_alert(FIXTURE.read_bytes())
+    assert a.mime_part == "text/plain"
