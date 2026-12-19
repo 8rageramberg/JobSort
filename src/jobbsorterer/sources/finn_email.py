@@ -1,0 +1,191 @@
+"""FINN alert emails as a source: parser plus read-only IMAP reader.
+
+Why: FINN is used only through its email alert (ADR-0001). The ``finn_url`` of each posting is
+stored for display and is never fetched; this module has no HTTP client at all.
+Errors: ``FinnEmailError`` when credentials are missing, the login fails, or an alert has
+entries but fewer than 80 % of them parse (a likely format change).
+Safety: the mailbox is opened ``readonly=True`` and messages are fetched with ``BODY.PEEK``.
+Only read commands (login, select, search, fetch, logout) exist in this module.
+"""
+
+import contextlib
+import email
+import imaplib
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from email import policy
+from email.message import EmailMessage
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from jobbsorterer.domain.models import PostingRef, SourceBatch
+
+SENDER = "agent@finn.no"
+MIN_PARSE_RATE = 0.8
+_SEPARATOR = re.compile(r"^-{20,}\s*$", re.MULTILINE)
+_URL = re.compile(r"Flere detaljer:\s*(https://www\.finn\.no/(\d+))\S*")
+_SEARCH = re.compile(r"i søket:\s*(.+)")
+_HITS = re.compile(r"(\d+) nye treff")
+
+
+class FinnEmailError(Exception):
+    """Credentials missing, login failed, or an alert could not be parsed well enough."""
+
+
+class ParsedAlert(BaseModel):
+    """Result of parsing one alert: postings plus how many entries were seen."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    search_name: str | None
+    total_hits: int | None
+    expected: int
+    refs: list[PostingRef]
+
+    @property
+    def parse_rate(self) -> float:
+        """Share of entries in the email that became postings (1.0 for an empty alert)."""
+        return len(self.refs) / self.expected if self.expected else 1.0
+
+
+def _body_text(msg: EmailMessage) -> str:
+    part = msg.get_body(preferencelist=("plain",))
+    if part is None:
+        raise FinnEmailError("alert has no text/plain part")
+    return str(part.get_content()).replace("\r\n", "\n")
+
+
+def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
+    """Parse one FINN alert email (raw RFC 5322 bytes) into postings.
+
+    Errors: ``FinnEmailError`` if the email has no text part.
+    """
+    msg = email.message_from_bytes(raw, policy=policy.default)
+    if not isinstance(msg, EmailMessage):
+        raise FinnEmailError("unreadable message")
+    text = _body_text(msg)
+    now = seen_at or datetime.now(UTC)
+    search = _SEARCH.search(text)
+    hits = _HITS.search(text)
+    search_name = search.group(1).strip() if search else None
+    refs: list[PostingRef] = []
+    expected = 0
+    for block in _SEPARATOR.split(text):
+        url = _URL.search(block)
+        if url is None:
+            continue
+        expected += 1
+        lines = [ln.strip(" ,") for ln in block[: url.start()].splitlines()]
+        lines = [ln for ln in lines if ln]
+        if len(lines) < 2 or ", " not in lines[-1]:
+            continue
+        company, location = lines[-1].rsplit(", ", 1)
+        title = lines[-2]
+        if not title or not company.strip():
+            continue
+        refs.append(
+            PostingRef(
+                source="finn_email",
+                title=title,
+                company=company.strip(),
+                location=location.strip() or None,
+                seen_at=now,
+                finn_url=url.group(1),  # type: ignore[arg-type]
+                source_id=url.group(2),
+                search_name=search_name,
+            )
+        )
+    return ParsedAlert(
+        search_name=search_name,
+        total_hits=int(hits.group(1)) if hits else None,
+        expected=expected,
+        refs=refs,
+    )
+
+
+class ImapConnection(Protocol):
+    """The read-only subset of ``imaplib.IMAP4_SSL`` this module uses."""
+
+    def login(self, user: str, password: str) -> tuple[str, list[bytes]]: ...
+    def select(self, mailbox: str, readonly: bool) -> tuple[str, list[bytes]]: ...
+    def search(self, charset: None, *criteria: str) -> tuple[str, list[bytes]]: ...
+    def fetch(self, message_set: str, message_parts: str) -> tuple[str, list[object]]: ...
+    def logout(self) -> tuple[str, list[bytes]]: ...
+
+
+def _connect_gmail() -> ImapConnection:
+    return imaplib.IMAP4_SSL("imap.gmail.com", 993)  # type: ignore[return-value]
+
+
+class FinnEmailSource:
+    """Reads FINN alert emails read-only over IMAP and returns their postings.
+
+    Stateless: it returns every posting in alerts from the last ``since_days`` days; the
+    pipeline skips ones already stored. Errors: ``FinnEmailError``.
+    """
+
+    def __init__(
+        self,
+        user: str | None,
+        password: str | None,
+        since_days: int = 1,
+        connect: Callable[[], ImapConnection] = _connect_gmail,
+    ) -> None:
+        self._user = user
+        self._password = password
+        self._since_days = since_days
+        self._connect = connect
+
+    def count_alerts(self) -> int:
+        """Number of FINN alert messages in the window (used by the live check)."""
+        conn, ids = self._search()
+        try:
+            return len(ids)
+        finally:
+            self._close(conn)
+
+    def fetch_new(self) -> SourceBatch:
+        """Parse all alerts in the window; dedupe by FINN ad id."""
+        conn, ids = self._search()
+        try:
+            seen: dict[str, PostingRef] = {}
+            for mid in ids:
+                status, data = conn.fetch(mid.decode(), "(BODY.PEEK[])")
+                raw = data[0][1] if status == "OK" and data and isinstance(data[0], tuple) else None
+                if not isinstance(raw, bytes):
+                    raise FinnEmailError("could not fetch a message")
+                parsed = parse_alert(raw)
+                if parsed.expected == 0 or parsed.parse_rate < MIN_PARSE_RATE:
+                    raise FinnEmailError(
+                        f"alert unreadable: {len(parsed.refs)} of {parsed.expected} entries "
+                        f"parsed (minimum {MIN_PARSE_RATE:.0%})"
+                    )
+                for ref in parsed.refs:
+                    if ref.source_id:
+                        seen.setdefault(ref.source_id, ref)
+            return SourceBatch(new=list(seen.values()))
+        finally:
+            self._close(conn)
+
+    def _search(self) -> tuple[ImapConnection, list[bytes]]:
+        if not self._user or not self._password:
+            raise FinnEmailError("IMAP credentials missing in .env")
+        conn = self._connect()
+        try:
+            conn.login(self._user, self._password)
+            status, _ = conn.select("INBOX", readonly=True)
+            if status != "OK":
+                raise FinnEmailError("could not open INBOX read-only")
+            since = (datetime.now(UTC) - timedelta(days=self._since_days - 1)).strftime("%d-%b-%Y")
+            status, data = conn.search(None, "FROM", f'"{SENDER}"', "SINCE", since)
+        except imaplib.IMAP4.error:
+            self._close(conn)
+            raise FinnEmailError("IMAP login or search failed") from None
+        return conn, data[0].split() if status == "OK" and data and data[0] else []
+
+    @staticmethod
+    def _close(conn: ImapConnection) -> None:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            conn.logout()

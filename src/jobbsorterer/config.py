@@ -22,5 +22,6 @@ class Settings(BaseSettings):
     nav_token: SecretStr | None = None
     user_email: SecretStr | None = None
     contact: str | None = None
+    gmail_app_password: SecretStr | None = None
     max_postings_per_call: int = Field(default=100, gt=0)
     max_chars_per_call: int = Field(default=60_000, gt=0)

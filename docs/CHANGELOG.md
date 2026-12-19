@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 7 done: FinnEmailSource (read-only IMAP), parser on a scrubbed real alert (30 of 30), policy tests, ADR-0004.
 - Step 6 done: first eval on 13 postings (prompt v001): 92 % within +-2, top-5 overlap 5/5 on user labels.
 - Golden set spec adopted: eval slices, +-2 and top-5 metrics, 30-day text guard, optional role description (ab), promotion plan for step 10.
 - Step 6 (partial): prompt v001, ClaudeCodeScorer, runner, experience cap, llm_calls log, eval harness, ADR-0003.

@@ -39,6 +39,7 @@ class PostingRef(_Model):
     seen_at: datetime
     finn_url: HttpUrl | None = None
     source_id: str | None = None  # id in the source system, used to remove inactive ads
+    search_name: str | None = None  # name of the saved search that produced it (FINN email)
 
     @field_validator("finn_url")
     @classmethod

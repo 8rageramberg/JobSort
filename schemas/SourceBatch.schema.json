@@ -36,6 +36,18 @@
           "default": null,
           "title": "Location"
         },
+        "search_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Search Name"
+        },
         "seen_at": {
           "format": "date-time",
           "title": "Seen At",
