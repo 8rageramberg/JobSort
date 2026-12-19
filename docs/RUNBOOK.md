@@ -25,3 +25,12 @@ The digest goes out unscored with a warning; scoring runs the next day. Lower `J
 
 ## Never use `claude --bare`
 It ties authentication strictly to `ANTHROPIC_API_KEY` and would bill the API. A policy test guards this.
+
+## Daily run (step 8)
+- Manual run: `make run`. Scheduled: `make launchd-plist`, then run the printed commands (copy to `~/Library/LaunchAgents/`, `launchctl bootstrap ...`). Runs 07:30 local time, or on wake. Logs: `data/logs/`. Remove: `launchctl bootout gui/$(id -u)/com.jobbsorterer.daily`.
+- Needs in `.env`: `JOBBSORTERER_USER_EMAIL`, `JOBBSORTERER_GMAIL_APP_PASSWORD`, and `JOBBSORTERER_DIGEST_TO` (email digest) and/or `JOBBSORTERER_NTFY_TOPIC` (push). Never `ANTHROPIC_API_KEY`.
+- Create the topic without showing it: `printf '\nJOBBSORTERER_NTFY_TOPIC=jobb-%s\n' "$(openssl rand -hex 16)" >> .env`. Anyone who knows the topic can read your pushes; treat it like a password. Subscribe to it once in the ntfy app. One test push: `uv run python scripts/ntfy_test_push.py`.
+- Push says "no FINN alerts today": no alert arrived since 03:00 Oslo time. Check the saved searches on FINN and `scripts/finn_live_check.py`.
+- Push says "IMAP login failed": the app password was revoked or IMAP was turned off. Create a new app password and update `.env`.
+- Push says "claude -p is not logged in": run `claude` in a terminal and `/login`.
+- "⚠ Name: 30 of 41 listed": that FINN search matched more than the 30 ads an alert can list; narrow the saved search.

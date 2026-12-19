@@ -7,7 +7,7 @@ from typing import Any
 
 import structlog
 
-_SENSITIVE = ("token", "key", "secret", "password", "email")
+_SENSITIVE = ("token", "key", "secret", "password", "email", "topic")
 
 
 def redact(

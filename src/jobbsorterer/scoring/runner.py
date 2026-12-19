@@ -16,8 +16,12 @@ import tempfile
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from jobbsorterer.domain.interfaces import ScoringError, ScoringLimitError
+from jobbsorterer.domain.interfaces import ScoringAuthError, ScoringError, ScoringLimitError
 
+_AUTH = re.compile(
+    r"not logged in|please run /login|invalid api key|authentication_error|oauth token",
+    re.IGNORECASE,
+)
 _LIMIT = re.compile(r"usage limit|rate limit|limit reached|quota|too many requests", re.IGNORECASE)
 
 
@@ -94,6 +98,8 @@ def _parse(returncode: int, stdout: str, stderr: str) -> RunnerResult:
 
 
 def _raise_failure(detail: str, message: str) -> None:
+    if _AUTH.search(detail):
+        raise ScoringAuthError("claude -p is not logged in (run `claude`, then /login)")
     if _LIMIT.search(detail):
         raise ScoringLimitError("Claude subscription limit reached")
     raise ScoringError(message)

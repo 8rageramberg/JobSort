@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 8 partial: Notifier (ntfy push + SMTP digest), PolicyHttpClient.post with ntfy.sh allowlist, DailyRun with health alerts, launchd template. ADR-0005.
 - Step 7 partial: FinnEmailSource (read-only IMAP), parser, truncation detection per search, multi-search dedupe, gate script `finn_parse_all.py`; gate pending 10 alerts. ADR-0004.
 - Step 6 done: first eval on 13 postings (prompt v001): 92 % within +-2, top-5 overlap 5/5 on user labels.
 - Golden set spec adopted: eval slices, +-2 and top-5 metrics, 30-day text guard, optional role description (ab), promotion plan for step 10.

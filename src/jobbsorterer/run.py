@@ -1,0 +1,81 @@
+"""Entry point of the daily run: ``python -m jobbsorterer.run`` (launchd calls this).
+
+Wires real implementations from ``.env`` and runs ``DailyRun`` once. Prints one summary line
+without personal data. Exit codes: 0 ok, 1 run had problems or nothing could be delivered,
+2 configuration error (missing credentials, profile or notifier).
+"""
+
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from jobbsorterer.config import Settings
+from jobbsorterer.domain.interfaces import Notifier
+from jobbsorterer.filter.rules import RuleFilter, load_filter_config
+from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent
+from jobbsorterer.logging_setup import configure_logging
+from jobbsorterer.notify.digest_email import DigestEmailPublisher
+from jobbsorterer.notify.ntfy import NtfyNotifier
+from jobbsorterer.notify.smtp_mailer import SmtpMailer
+from jobbsorterer.pipeline import OSLO, DailyRun
+from jobbsorterer.scoring.claude_code import ClaudeCodeScorer
+from jobbsorterer.scoring.prompt import load_system_prompt
+from jobbsorterer.scoring.runner import ClaudeCliRunner
+from jobbsorterer.sources.finn_email import FinnEmailSource
+from jobbsorterer.storage.sqlite_repository import SqliteRepository
+
+PROMPT_VERSION = "v001"
+
+
+def main() -> int:
+    """Run once. See the module docstring for exit codes."""
+    s = Settings()
+    configure_logging(s.log_level)
+    user = s.user_email.get_secret_value() if s.user_email else None
+    password = s.gmail_app_password.get_secret_value() if s.gmail_app_password else None
+    profile = Path("config/profile.md")
+    if not (user and password and profile.exists()):
+        print("config error: need JOBBSORTERER_USER_EMAIL, JOBBSORTERER_GMAIL_APP_PASSWORD, "
+              "config/profile.md")  # fmt: skip
+        return 2
+    http = PolicyHttpClient(build_user_agent(s.contact))
+    notifiers: list[Notifier] = []
+    if s.digest_to:
+        mailer = SmtpMailer(user, password, s.digest_to)
+        notifiers.append(DigestEmailPublisher(mailer, s.ntfy_min_score))
+    if s.ntfy_topic:
+        notifiers.append(NtfyNotifier(http, s.ntfy_topic, s.ntfy_server, s.ntfy_min_score))
+    if not notifiers:
+        print("config error: set JOBBSORTERER_DIGEST_TO and/or JOBBSORTERER_NTFY_TOPIC")
+        return 2
+    repo = SqliteRepository(s.db_path)
+    try:
+        scorer = ClaudeCodeScorer(
+            ClaudeCliRunner(),
+            load_system_prompt(PROMPT_VERSION, profile.read_text()),
+            PROMPT_VERSION,
+            max_postings=s.max_postings_per_call,
+            max_chars=s.max_chars_per_call,
+            usage_sink=repo.log_llm_call,
+        )
+        today = datetime.now(OSLO).date()
+        outcome = DailyRun(
+            FinnEmailSource(user, password, since_days=s.finn_lookback_days),
+            repo,
+            RuleFilter(load_filter_config(Path("config/filters.yaml")), today),
+            scorer,
+            notifiers,
+        ).run()
+    finally:
+        repo.close()
+        http.close()
+    print(
+        f"run {outcome.status}: {outcome.n_new} new, {outcome.n_scored} scored, "
+        f"{len(outcome.problems)} problems, {outcome.delivered} delivered, "
+        f"{outcome.delivery_failures} delivery failures"
+    )
+    return 0 if outcome.status == "ok" and outcome.delivered > 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

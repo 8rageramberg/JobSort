@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.message import EmailMessage
+from email.utils import parsedate_to_datetime
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -34,6 +35,10 @@ class FinnEmailError(Exception):
     """Credentials missing, login failed, or an alert could not be parsed well enough."""
 
 
+class FinnLoginError(FinnEmailError):
+    """The IMAP login or mailbox open failed (wrong or revoked app password, IMAP disabled)."""
+
+
 class ParsedAlert(BaseModel):
     """Result of parsing one alert: postings plus how many entries were seen."""
 
@@ -49,8 +54,15 @@ class ParsedAlert(BaseModel):
     @property
     def report(self) -> SearchReport:
         """Listed-versus-total numbers for this alert (truncation detection)."""
+        sent: datetime | None = None
+        if self.sent_at:
+            with contextlib.suppress(TypeError, ValueError):
+                sent = parsedate_to_datetime(self.sent_at)
         return SearchReport(
-            search_name=self.search_name, listed=self.expected, total=self.total_hits
+            search_name=self.search_name,
+            listed=self.expected,
+            total=self.total_hits,
+            sent_at=sent if sent and sent.tzinfo else None,
         )
 
     @property
@@ -206,7 +218,7 @@ class FinnEmailSource:
             conn.login(self._user, self._password)
             status, _ = conn.select("INBOX", readonly=True)
             if status != "OK":
-                raise FinnEmailError("could not open INBOX read-only")
+                raise FinnLoginError("could not open INBOX read-only")
             criteria = ["FROM", f'"{SENDER}"']
             if since_days is not None:
                 since = (datetime.now(UTC) - timedelta(days=since_days - 1)).strftime("%d-%b-%Y")
@@ -214,7 +226,7 @@ class FinnEmailSource:
             status, data = conn.search(None, *criteria)
         except imaplib.IMAP4.error:
             self._close(conn)
-            raise FinnEmailError("IMAP login or search failed") from None
+            raise FinnLoginError("IMAP login or search failed") from None
         return conn, data[0].split() if status == "OK" and data and data[0] else []
 
     @staticmethod

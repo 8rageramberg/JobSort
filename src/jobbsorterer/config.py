@@ -23,5 +23,10 @@ class Settings(BaseSettings):
     user_email: SecretStr | None = None
     contact: str | None = None
     gmail_app_password: SecretStr | None = None
+    digest_to: str | None = None  # the only address the digest is ever sent to
+    ntfy_topic: SecretStr | None = None  # secret: anyone who knows it can read the pushes
+    ntfy_server: str = "https://ntfy.sh"
+    ntfy_min_score: int = Field(default=7, ge=1, le=10)
+    finn_lookback_days: int = Field(default=2, ge=1, le=7)
     max_postings_per_call: int = Field(default=100, gt=0)
     max_chars_per_call: int = Field(default=60_000, gt=0)

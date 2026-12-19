@@ -1,0 +1,234 @@
+{
+  "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "description": "LLM output for one posting, validated against this schema.",
+      "properties": {
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline"
+        },
+        "gaps": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Gaps",
+          "type": "array"
+        },
+        "match": {
+          "maxLength": 400,
+          "title": "Match",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "salary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Salary"
+        },
+        "score": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Score",
+          "type": "integer"
+        },
+        "senior_risk": {
+          "default": false,
+          "title": "Senior Risk",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "score",
+        "category",
+        "match",
+        "prompt_version",
+        "model"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "PostingRef": {
+      "additionalProperties": false,
+      "description": "A reference to a posting from an email alert or the NAV feed.\n\n``finn_url`` is shown to the user and never fetched.",
+      "properties": {
+        "company": {
+          "minLength": 1,
+          "title": "Company",
+          "type": "string"
+        },
+        "finn_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finn Url"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "search_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Search Name"
+        },
+        "seen_at": {
+          "format": "date-time",
+          "title": "Seen At",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "nav",
+            "finn_email"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "title",
+        "company",
+        "seen_at"
+      ],
+      "title": "PostingRef",
+      "type": "object"
+    },
+    "ScoredPosting": {
+      "additionalProperties": false,
+      "description": "A new posting with its assessment (None if it could not be scored today).",
+      "properties": {
+        "assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Assessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ref": {
+          "$ref": "#/$defs/PostingRef"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "ScoredPosting",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Everything a notifier may show for one daily run: derived data only, no posting text.",
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ScoredPosting"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "n_dropped": {
+      "default": 0,
+      "title": "N Dropped",
+      "type": "integer"
+    },
+    "run_date": {
+      "format": "date",
+      "title": "Run Date",
+      "type": "string"
+    },
+    "unscored": {
+      "default": false,
+      "title": "Unscored",
+      "type": "boolean"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_date"
+  ],
+  "title": "DailyReport",
+  "type": "object"
+}

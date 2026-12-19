@@ -26,6 +26,8 @@ ROBOT_AGENT = "Jobbsorterer"
 _ALLOW_ALL = ["User-agent: *", "Allow: /"]
 _DISALLOW_ALL = ["User-agent: *", "Disallow: /"]
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+# Hosts that may receive POSTs. Writes are for our own notifications only, never for sources.
+WRITE_ALLOWLIST = frozenset({"ntfy.sh"})
 
 
 def build_user_agent(contact: str | None = None) -> str:
@@ -101,6 +103,23 @@ class PolicyHttpClient:
             body=resp.text,
         )
 
+    def post(self, url: str, body: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """POST ``body`` to an allowlisted host (``WRITE_ALLOWLIST``) over https.
+
+        No cache, no robots.txt (a notification API, not a crawled source), same denylist and
+        pacing. The URL can contain a secret topic, so no error message ever includes it.
+        Raises ``PolicyViolation`` for other hosts, ``OSError`` on failure or HTTP >= 400.
+        """
+        scheme, host = self._check_url(url)
+        if host not in WRITE_ALLOWLIST:
+            raise PolicyViolation(f"POST to {host} is not allowed")
+        if scheme != "https":
+            raise PolicyViolation("POST requires https")
+        resp = self._send_with_retries(url, host, dict(headers or {}), body=body)
+        if resp.status_code >= 400:
+            raise OSError(f"POST to {host} failed (HTTP {resp.status_code})")
+        return HttpResponse(url=url, status=resp.status_code, body="")  # type: ignore[arg-type]
+
     # -- policy -------------------------------------------------------------
 
     @staticmethod
@@ -159,12 +178,17 @@ class PolicyHttpClient:
             return resp
         raise OSError(f"too many redirects for {url}")
 
-    def _send_with_retries(self, url: str, host: str, headers: dict[str, str]) -> httpx.Response:
+    def _send_with_retries(
+        self, url: str, host: str, headers: dict[str, str], body: str | None = None
+    ) -> httpx.Response:
         error: Exception | None = None
         for attempt in range(self._max_retries + 1):
             self._pace(host)
             try:
-                resp = self._client.get(url, headers=headers)
+                if body is None:
+                    resp = self._client.get(url, headers=headers)
+                else:
+                    resp = self._client.post(url, content=body.encode(), headers=headers)
             except httpx.TransportError as exc:
                 error = exc
             else:

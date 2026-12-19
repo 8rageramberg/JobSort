@@ -1,4 +1,4 @@
-.PHONY: check test doctor schemas eval
+.PHONY: check test doctor schemas eval run launchd-plist
 
 check:
 	uv run python scripts/check_env.py
@@ -19,3 +19,9 @@ schemas:
 
 eval:
 	uv run python scripts/eval_scoring.py
+
+run:
+	uv run python -m jobbsorterer.run
+
+launchd-plist:
+	uv run python scripts/make_launchd_plist.py

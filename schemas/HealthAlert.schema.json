@@ -1,0 +1,19 @@
+{
+  "additionalProperties": false,
+  "description": "Something is broken; sent even when there are no postings.",
+  "properties": {
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Problems",
+      "type": "array"
+    }
+  },
+  "required": [
+    "problems"
+  ],
+  "title": "HealthAlert",
+  "type": "object"
+}

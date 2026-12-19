@@ -13,8 +13,10 @@ from jobbsorterer.domain.models import (
     Assessment,
     CleanPosting,
     Commute,
+    DailyReport,
     Feedback,
     FilterDecision,
+    HealthAlert,
     HttpResponse,
     PostingRef,
     ResolvedPosting,
@@ -34,6 +36,10 @@ class ScoringError(RuntimeError):
 
 class ScoringLimitError(ScoringError):
     """Raised when the Claude subscription limit is hit; the digest goes out unscored."""
+
+
+class ScoringAuthError(ScoringError):
+    """Raised when ``claude -p`` is not logged in; the user must run ``claude`` and ``/login``."""
 
 
 class Source(Protocol):
@@ -88,6 +94,28 @@ class Scorer(Protocol):
         Raises ``ScoringLimitError`` if the subscription limit is hit and ``ScoringError``
         if the output is still invalid after one retry.
         """
+        ...
+
+
+class HttpPoster(Protocol):
+    """Write-side of ``PolicyHttpClient``; only allowlisted hosts (ntfy.sh) accept it."""
+
+    def post(self, url: str, body: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """POST ``body``. Raises ``PolicyViolation`` if the host is not allowlisted,
+        ``OSError`` on failure. Error messages never contain the URL.
+        """
+        ...
+
+
+class Notifier(Protocol):
+    """Tells the user about the day: digest email and phone push are implementations."""
+
+    def notify(self, report: DailyReport) -> None:
+        """Send the daily report. Raises ``OSError`` if delivery fails."""
+        ...
+
+    def alert(self, alert: HealthAlert) -> None:
+        """Send a health alert, also when there are no postings. Raises ``OSError``."""
         ...
 
 

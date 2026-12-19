@@ -126,11 +126,19 @@ class SearchReport(_Model):
     search_name: str | None
     listed: int = Field(ge=0)
     total: int | None = Field(default=None, ge=0)
+    sent_at: datetime | None = None  # when the alert was sent (timezone-aware)
 
     @property
     def truncated(self) -> bool:
         """True when the alert says more ads matched than it listed."""
         return self.total is not None and self.total > self.listed
+
+    @property
+    def warning(self) -> str | None:
+        """Digest/push warning text, e.g. ``⚠ Utvikling: 30 of 41 listed``; None if complete."""
+        if not self.truncated:
+            return None
+        return f"⚠ {self.search_name or 'unknown search'}: {self.listed} of {self.total} listed"
 
 
 class SourceBatch(_Model):
@@ -139,6 +147,29 @@ class SourceBatch(_Model):
     new: list[PostingRef] = Field(default_factory=list)
     inactive_ids: list[str] = Field(default_factory=list)
     search_reports: list[SearchReport] = Field(default_factory=list)
+
+
+class ScoredPosting(_Model):
+    """A new posting with its assessment (None if it could not be scored today)."""
+
+    ref: PostingRef
+    assessment: Assessment | None = None
+
+
+class DailyReport(_Model):
+    """Everything a notifier may show for one daily run: derived data only, no posting text."""
+
+    run_date: date
+    items: list[ScoredPosting] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    n_dropped: int = 0  # new postings removed by the pre-filter
+    unscored: bool = False  # True when scoring failed or hit the limit
+
+
+class HealthAlert(_Model):
+    """Something is broken; sent even when there are no postings."""
+
+    problems: list[str] = Field(min_length=1)
 
 
 class ScoringItem(_Model):
@@ -208,6 +239,9 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     Feedback,
     SearchReport,
     SourceBatch,
+    ScoredPosting,
+    DailyReport,
+    HealthAlert,
     ScoringItem,
     ScoringResult,
 )
