@@ -178,3 +178,11 @@ def test_digest_alert_goes_to_the_configured_address() -> None:
     fake = FakeSmtp()
     DigestEmailPublisher(mailer(fake)).alert(HealthAlert(problems=["x"]))
     assert fake.sent[0]["To"] == "main@example.invalid"
+
+
+def test_test_push_has_a_neutral_title() -> None:
+    poster = FakePoster()
+    NtfyNotifier(poster, SecretStr(TOPIC)).send_test()
+    _, body, headers = poster.sent[0]
+    assert "problem" not in headers["Title"].lower()
+    assert headers["Priority"] != "high"

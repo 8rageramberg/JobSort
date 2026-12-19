@@ -59,6 +59,13 @@ class NtfyNotifier:
         body = "\n".join(f"⚠ {p}" for p in alert.problems)
         self._send(body, {"Title": "Jobbsorterer problem", "Priority": "high", "Tags": "warning"})
 
+    def send_test(self) -> None:
+        """Push a neutral test message (not a health alert)."""
+        self._send(
+            "Test push from Jobbsorterer. Nothing is wrong.",
+            {"Title": "Jobbsorterer test", "Priority": "low", "Tags": "white_check_mark"},
+        )
+
     def _send(self, body: str, headers: dict[str, str]) -> None:
         url = f"{self._server}/{self._topic.get_secret_value()}"
         self._client.post(url, body, headers)

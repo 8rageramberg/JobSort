@@ -23,6 +23,9 @@ def redact(
 def configure_logging(level: str = "INFO") -> None:
     """Configure structlog to emit JSON lines on stderr."""
     logging.basicConfig(stream=sys.stderr, level=level.upper(), format="%(message)s")
+    # httpx logs every request URL at INFO; the ntfy topic is part of that URL (a secret).
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

@@ -61,3 +61,18 @@ def test_transport_failure_hides_topic() -> None:
         client(httpx.MockTransport(boom)).post(f"https://ntfy.sh/{SECRET}", "x")
     assert SECRET not in str(e.value)
     assert SECRET not in repr(e.value.__context__)
+
+
+def test_request_urls_are_not_logged_so_the_topic_cannot_leak(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from jobbsorterer.logging_setup import configure_logging
+
+    configure_logging("INFO")
+    with caplog.at_level(logging.INFO):
+        client(httpx.MockTransport(lambda r: httpx.Response(200))).post(
+            f"https://ntfy.sh/{SECRET}", "x"
+        )
+    assert SECRET not in caplog.text
