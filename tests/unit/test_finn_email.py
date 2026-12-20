@@ -202,3 +202,10 @@ def test_connection_errors_become_connection_errors_not_tracebacks() -> None:
         FinnEmailSource("u", "p", connect=unreachable).fetch_new()
     with pytest.raises(FinnLoginError):
         FinnEmailSource("u", "p", connect=lambda: BadPassword(raw)).fetch_new()
+
+
+def test_html_title_rate_is_reported() -> None:
+    a, b = parse_alert(HTML_FIXTURE.read_bytes()), parse_alert(FIXTURE.read_bytes())
+    # Two ads (Hesselberg, Norconsult) carry only the company name in the HTML: no job title.
+    assert a.html_titles == 28 and round(a.title_rate, 2) == 0.93
+    assert b.html_titles == 0 and b.title_rate == 0.0  # text-only fixture has no HTML part

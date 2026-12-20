@@ -1,9 +1,15 @@
 # Status
 
-As of 2026-12-19.
+As of 2026-12-20.
 
-- Current step: 6 (Scoring v1) is DONE, see `reports/step-06.md` (first eval: 92 % within +-2 on 12 user labels; set still thin).
-- Step 7 (FINN email, IMAP) is PARTIAL: gate pending 10 sample alerts (2 in mailbox, 100 % parsed), see `reports/step-07.md`.
-- Step 8 (Daily run) is PARTIAL: installed in launchd (07:30), first manual run ok (41 scored), gate (3 successful scheduled days) pending, see `reports/step-08.md`.
-- Next: finish step 7 (run `scripts/finn_parse_all.py` once 10 alerts exist). Step 8 only after that, when the user asks.
+## Open items
+- Step 7 (FINN email): PARTIAL, waiting for 10 alerts in the mailbox. Close Tue 22 Dec by running `uv run python scripts/finn_parse_all.py`: gate is 10 alerts at 100 % parse rate; the script also reports the HTML title parse rate (job title found per ad), expect about 90-95 % (some ads carry only the company name in the email and fall back to the ad headline; the fixture has 28 of 30).
+- Step 8 (Daily run): PARTIAL, waiting for 3 successful scheduled runs (20-22 Dec). Close Tue 22 Dec after checking the launchd logs (`launchctl print gui/$(id -u)/com.jobbsorterer.daily`, `data/logs/daily.out.log`) and confirming `data/logs/daily.err.log` contains no ntfy topic.
+- Step 9 (Find the posting): plan written, waiting for the user's approval, see `plans/step-09.md`. Nothing built yet.
+- Keep this section updated until steps 7 and 8 are closed.
+
+## Steps
+- Steps 0-6 DONE, see `reports/`. Step 6: first eval 92 % within +-2 on 12 user labels; set still thin.
+- Step 7 (FINN email, IMAP): PARTIAL, see `reports/step-07.md`.
+- Step 8 (Daily run): PARTIAL, installed in launchd (at login and hourly 07:30-21:30, guarded: skips when already done today), see `reports/step-08.md`.
 - Open questions: see `PLAN.md` section 11.

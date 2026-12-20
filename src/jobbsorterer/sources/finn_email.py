@@ -114,6 +114,7 @@ class ParsedAlert(BaseModel):
     refs: list[PostingRef]
     mime_part: str = "text/plain"
     sent_at: str | None = None
+    html_titles: int = 0  # entries whose job title was found in the HTML part
 
     @property
     def report(self) -> SearchReport:
@@ -128,6 +129,11 @@ class ParsedAlert(BaseModel):
             total=self.total_hits,
             sent_at=sent if sent and sent.tzinfo else None,
         )
+
+    @property
+    def title_rate(self) -> float:
+        """Share of entries whose job title came from the HTML part (1.0 for an empty alert)."""
+        return self.html_titles / self.expected if self.expected else 1.0
 
     @property
     def parse_rate(self) -> float:
@@ -159,6 +165,7 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
     refs: list[PostingRef] = []
     expected = 0
     html_lines = _job_titles(msg)
+    html_titles = 0
     for block in _SEPARATOR.split(text):
         url = _URL.search(block)
         if url is None:
@@ -173,6 +180,7 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
         if not title or not company.strip():
             continue
         job_title = _strip_company(html_lines.get(url.group(2), ""), company.strip())
+        html_titles += 1 if job_title else 0
         refs.append(
             PostingRef(
                 source="finn_email",
@@ -193,6 +201,7 @@ def parse_alert(raw: bytes, seen_at: datetime | None = None) -> ParsedAlert:
         refs=refs,
         mime_part="text/plain",
         sent_at=str(msg["Date"]) if msg["Date"] else None,
+        html_titles=html_titles,
     )
 
 

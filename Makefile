@@ -11,6 +11,7 @@ test:
 	uv run pytest
 
 doctor:
+	uv run python scripts/open_items.py
 	uv run python scripts/check_env.py
 	uv run python scripts/doctor.py
 

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Step 9 plan written (`docs/plans/step-09.md`), awaiting approval. STATUS has an Open items section; `make doctor` prints it first; `finn_parse_all.py` reports the HTML title parse rate.
 - Step 8 addendum: Jobbradar push (JSON, buttons, priorities) and sectioned digest; job title parsed from the FINN email HTML (`headline` kept); dedupe also by source id; truncation warnings only for new alerts; rename of user-facing names.
 - Step 8 partial: Notifier (ntfy push + SMTP digest), PolicyHttpClient.post with ntfy.sh allowlist, DailyRun with health alerts, launchd template. ADR-0005.
 - Step 7 partial: FinnEmailSource (read-only IMAP), parser, truncation detection per search, multi-search dedupe, gate script `finn_parse_all.py`; gate pending 10 alerts. ADR-0004.
