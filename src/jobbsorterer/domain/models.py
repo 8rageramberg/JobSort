@@ -222,6 +222,7 @@ class HttpResponse(_Model):
     status: int
     body: str
     from_cache: bool = False
+    etag: str | None = None  # the response's ETag header, if any (NAV feed change detection)
 
 
 class ResolvedText(_Model):

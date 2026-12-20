@@ -8,6 +8,7 @@ Errors: ``sqlite3.Error`` (an ``OSError``-like storage failure) on database prob
 """
 
 import hashlib
+import json
 import sqlite3
 import uuid
 from collections.abc import Callable, Sequence
@@ -81,17 +82,80 @@ class SqliteRepository:
     # -- NAV index and resolutions (no posting text is ever stored here) ---------
 
     def upsert_nav_ads(self, refs: Sequence[PostingRef]) -> None:
-        """Remember which NAV ads exist (title, employer, municipality only)."""
+        """Remember which NAV ads exist (title, employer, municipality; text is never here).
+
+        An ad whose feed timestamp changed goes back to ``pending`` so its details are re-read.
+        """
         self._conn.executemany(
-            "INSERT INTO nav_ads (uuid, title, employer, municipal, last_seen) VALUES (?,?,?,?,?)"
-            " ON CONFLICT(uuid) DO UPDATE SET title=excluded.title, employer=excluded.employer,"
-            " municipal=excluded.municipal, last_seen=excluded.last_seen",
+            "INSERT INTO nav_ads (uuid, title, employer, municipal, last_seen, feed_updated)"
+            " VALUES (?,?,?,?,?,?) ON CONFLICT(uuid) DO UPDATE SET title=excluded.title,"
+            " employer=excluded.employer, municipal=excluded.municipal,"
+            " last_seen=excluded.last_seen, feed_updated=excluded.feed_updated,"
+            " details_state=CASE WHEN nav_ads.feed_updated IS excluded.feed_updated"
+            " THEN nav_ads.details_state ELSE 'pending' END",
             [
-                (r.source_id, r.title, r.company, r.location, self._now().isoformat())
+                (
+                    r.source_id, r.title, r.company, r.location,
+                    self._now().isoformat(), r.seen_at.isoformat(),
+                )
                 for r in refs
                 if r.source_id
             ],
-        )
+        )  # fmt: skip
+
+    def nav_pending(self, limit: int) -> list[str]:
+        """Ids of ads whose details are still to be fetched, newest first."""
+        rows = self._conn.execute(
+            "SELECT uuid FROM nav_ads WHERE details_state = 'pending'"
+            " ORDER BY feed_updated DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def nav_save_details(
+        self,
+        uuid_: str,
+        job_title: str | None,
+        occupations: Sequence[str],
+        link: str | None,
+        application_url: str | None,
+        deadline: date | None,
+    ) -> None:
+        """Save the whitelisted detail fields of one ad and mark it done."""
+        self._conn.execute(
+            "UPDATE nav_ads SET details_state='done', job_title=?, occupations=?, link=?,"
+            " application_url=?, deadline=?, details_at=? WHERE uuid=?",
+            (
+                job_title, json.dumps(list(occupations), ensure_ascii=False), link,
+                application_url, str(deadline) if deadline else None,
+                self._now().isoformat(), uuid_,
+            ),
+        )  # fmt: skip
+
+    def nav_row(self, uuid_: str) -> tuple[str, str, str | None] | None:
+        """``(title, employer, municipal)`` of one indexed ad."""
+        row = self._conn.execute(
+            "SELECT title, employer, municipal FROM nav_ads WHERE uuid = ?", (uuid_,)
+        ).fetchone()
+        return (row[0], row[1], row[2]) if row else None
+
+    def nav_counts(self) -> dict[str, int]:
+        """Number of indexed ads per details state (pending, done)."""
+        rows = self._conn.execute(
+            "SELECT details_state, COUNT(*) FROM nav_ads GROUP BY 1"
+        ).fetchall()
+        return {r[0]: int(r[1]) for r in rows}
+
+    def nav_category_counts(self) -> dict[str, int]:
+        """How many ads per occupation category (``level1 > level2``), for the IT allow-list."""
+        counts: dict[str, int] = {}
+        for (raw,) in self._conn.execute(
+            "SELECT occupations FROM nav_ads"
+            " WHERE details_state = 'done' AND occupations IS NOT NULL"
+        ):
+            for cat in json.loads(raw):
+                counts[cat] = counts.get(cat, 0) + 1
+        return counts
 
     def remove_nav_ads(self, uuids: Sequence[str]) -> list[str]:
         """Forget inactive NAV ads at once (NAV terms) and return the FINN ids resolved to them.

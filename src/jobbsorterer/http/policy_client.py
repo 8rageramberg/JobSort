@@ -101,6 +101,7 @@ class PolicyHttpClient:
             url=url,  # type: ignore[arg-type]
             status=resp.status_code,
             body=resp.text,
+            etag=resp.headers.get("etag"),
         )
 
     def get_uncached(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:

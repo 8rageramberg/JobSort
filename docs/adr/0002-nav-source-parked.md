@@ -1,6 +1,6 @@
 # ADR-0002: NAV source parked, kept ready
 
-Status: Accepted (2026-12-18)
+Status: Superseded by ADR-0007 (was Accepted 2026-12-18)
 
 ## Context
 Step 4 delivered `NavFeedSource` and it works against the real feed with NAV's public experiment token. Daily automated use calls for a private token from NAV (email with the user's contact details and consent to their terms). The user does not want to do that now.

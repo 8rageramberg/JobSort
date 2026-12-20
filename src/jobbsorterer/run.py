@@ -22,12 +22,12 @@ from jobbsorterer.pipeline import OSLO, DailyRun, skip_reason
 from jobbsorterer.resolve.chain import ResolverChain, refresh_nav_index
 from jobbsorterer.resolve.matching import Candidate
 from jobbsorterer.resolve.nav_detail import NavDetailResolver
+from jobbsorterer.resolve.nav_wiring import build_nav, nav_lock
 from jobbsorterer.resolve.text_cache import TextCache
 from jobbsorterer.scoring.claude_code import ClaudeCodeScorer
 from jobbsorterer.scoring.prompt import load_system_prompt
 from jobbsorterer.scoring.runner import ClaudeCliRunner
 from jobbsorterer.sources.finn_email import FinnEmailSource
-from jobbsorterer.sources.nav_feed import NavFeedSource, fetch_public_token
 from jobbsorterer.storage.sqlite_repository import SqliteRepository
 
 PROMPT_VERSION = "v001"
@@ -76,32 +76,30 @@ def main(argv: list[str] | None = None) -> int:
             max_chars=s.max_chars_per_call,
             usage_sink=repo.log_llm_call,
         )
-        today = datetime.now(OSLO).date()
         cache = TextCache(s.text_cache_dir)
-        token_box: list[str] = []
+        nav = build_nav(s, http, http, repo, cache)
 
-        def nav_token() -> str:
-            if s.nav_token:  # a private token, if the user ever gets one (ADR-0002)
-                return s.nav_token.get_secret_value()
-            if not token_box:
-                token_box.append(fetch_public_token(http))
-            return token_box[0]
+        def nav_prepare() -> None:
+            with nav_lock() as free:
+                if not free:  # `make nav-sync` is running; it does the NAV work
+                    return
+                refresh_nav_index(nav.feed, repo, cache)
+                nav.details.run(budget_s=nav.config.daily_detail_budget_s)
 
-        nav_source = NavFeedSource(
-            http, repo, nav_token, lookback_days=s.nav_index_lookback_days, max_pages=30
-        )
         chain = ResolverChain(
             [
                 NavDetailResolver(
                     lambda: [Candidate(a, t, e, m) for a, t, e, m in repo.nav_ads()],
                     http,
-                    nav_token,
+                    nav.token,
+                    refresh_token=nav.refresh,
                 )
             ],
             repo,
             cache,
-            prepare_steps=[lambda: refresh_nav_index(nav_source, repo, cache)],
+            prepare_steps=[nav_prepare],
         )
+        today = datetime.now(OSLO).date()
         outcome = DailyRun(
             FinnEmailSource(user, password, since_days=s.finn_lookback_days),
             repo,

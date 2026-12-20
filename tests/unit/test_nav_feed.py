@@ -50,8 +50,8 @@ def two_pages() -> FakeHttp:
     )
 
 
-def source(http: FakeHttp, repo: SqliteRepository, **kw: int) -> NavFeedSource:
-    return NavFeedSource(http, repo, lambda: TOKEN, now=lambda: NOW, **kw)
+def source(http: FakeHttp, repo: SqliteRepository, max_pages: int = 20) -> NavFeedSource:
+    return NavFeedSource(http, repo, lambda: TOKEN, now=lambda: NOW, max_pages=max_pages)
 
 
 def test_conforms_to_source_protocol_and_delivers_active_postings() -> None:

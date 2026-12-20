@@ -1,0 +1,32 @@
+# NAV source settings (step 9). Municipalities are matched case-insensitively against the
+# feed's `municipal` field BEFORE any detail request is made.
+municipalities:
+  - oslo
+  # Akershus (as of 2024)
+  - asker
+  - aurskog-høland
+  - bærum
+  - eidsvoll
+  - enebakk
+  - frogn
+  - gjerdrum
+  - hurdal
+  - lillestrøm
+  - lørenskog
+  - nannestad
+  - nes
+  - nesodden
+  - nittedal
+  - nordre follo
+  - rælingen
+  - ullensaker
+  - vestby
+  - ås
+
+# Occupation categories ("level1 > level2") that count as IT/data. EMPTY = the IT filter is OFF.
+# The user approves this list after seeing the real values (`make nav-categories`).
+occupation_allow: []
+
+# Scheduled run: how long the daily job may spend fetching ad details (seconds). The one-off
+# `make nav-sync` has no such limit.
+daily_detail_budget_s: 600

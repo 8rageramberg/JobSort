@@ -1,6 +1,6 @@
 # ADR-0006: NAV as resolver 1, including the ad detail endpoint
 
-Status: Accepted (2026-12-20), amends ADR-0002
+Status: Superseded by ADR-0007 (was Accepted 2026-12-20, amended ADR-0002)
 
 ## Context
 ADR-0002 parked NAV as a source because daily automated use calls for a private token. Step 9 needs full ad text to score properly. The NAV feed pages hold only title, employer, municipality and status; the text sits at the per-ad endpoint (`/api/v1/feedentry/<uuid>`), which also holds a contact list. Step 4 never called that endpoint, to be sure no contact data could be stored.

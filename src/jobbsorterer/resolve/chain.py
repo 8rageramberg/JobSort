@@ -43,6 +43,8 @@ def refresh_nav_index(source: Source, store: ResolutionStore, cache: TextCache) 
     store.upsert_nav_ads(batch.new)
     for source_id in store.remove_nav_ads(batch.inactive_ids):
         cache.delete(source_id)
+    for uuid in batch.inactive_ids:
+        cache.delete(f"nav-{uuid}")  # the ad's own cached text (NAV-only postings)
     return batch
 
 

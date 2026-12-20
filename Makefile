@@ -1,4 +1,4 @@
-.PHONY: check test doctor schemas eval run launchd-plist
+.PHONY: nav-sync nav-categories check test doctor schemas eval run launchd-plist
 
 check:
 	uv run python scripts/check_env.py
@@ -26,3 +26,9 @@ run:
 
 launchd-plist:
 	uv run python scripts/make_launchd_plist.py
+
+nav-sync:
+	uv run python scripts/nav_sync.py
+
+nav-categories:
+	uv run python scripts/nav_categories.py

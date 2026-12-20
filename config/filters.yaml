@@ -44,7 +44,7 @@ degree_alternative_cues:
   - phd
   - utdanning
 
-# Oslo area only. Remote and unknown locations pass (the scorer and commute step decide).
+# Oslo + all of Akershus (matches the FINN searches; commute time handles far ones, step 11). Remote and unknown locations pass (the scorer and commute step decide).
 allowed_locations:
   - oslo
   - bærum
@@ -56,6 +56,20 @@ allowed_locations:
   - ski
   - nittedal
   - skedsmo
+  - aurskog-høland
+  - eidsvoll
+  - enebakk
+  - frogn
+  - gjerdrum
+  - hurdal
+  - nannestad
+  - nes
+  - nesodden
+  - rælingen
+  - ullensaker
+  - vestby
+  - ås
+  - akershus
 remote_words:
   - remote
   - hjemmekontor

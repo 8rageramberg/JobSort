@@ -34,3 +34,8 @@ It ties authentication strictly to `ANTHROPIC_API_KEY` and would bill the API. A
 - Push says "IMAP login failed": the app password was revoked or IMAP was turned off. Create a new app password and update `.env`.
 - Push says "claude -p is not logged in": run `claude` in a terminal and `/login`.
 - "⚠ Name: 30 of 41 listed": that FINN search matched more than the 30 ads an alert can list; narrow the saved search.
+
+## NAV sync (step 9b)
+- First fill or catch-up: `make nav-sync` (about 70-90 min, paced 1 request / 3 s; Ctrl-C is safe, run again to resume). The daily job skips NAV work while it runs (lock `data/nav_sync.lock`).
+- Occupation categories with counts: `make nav-categories`. `occupation_allow` in `config/nav.yaml` stays empty (filter off) until approved.
+- "rejected the token": with the public token it refreshes once by itself; with `JOBBSORTERER_NAV_TOKEN` set, check or replace the token.

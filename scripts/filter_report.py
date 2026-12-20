@@ -18,12 +18,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main(paths: list[str]) -> None:
-    files = [Path(p) for p in paths] or sorted((ROOT / "tests/fixtures/nav").glob("*.json"))
+    files = [Path(p) for p in paths] or sorted(
+        (ROOT / "tests/fixtures/nav").glob("feed_page_*.json")
+    )
     rule_filter = RuleFilter(load_filter_config(ROOT / "config/filters.yaml"), date.today())
     results: list[tuple[PostingRef, FilterDecision]] = []
     for file in files:
         batch = SourceBatch()
-        NavFeedSource._collect(json.loads(file.read_text()), batch)  # noqa: SLF001
+        # Offline use of the page parser: no HTTP client is needed, so None stands in.
+        source = NavFeedSource(None, None, lambda: "")  # type: ignore[arg-type]
+        source._collect(json.loads(file.read_text()), batch)  # noqa: SLF001
         empty = CleanPosting(requirements="", language="no")
         results += [(ref, rule_filter.decide(ref, empty)) for ref in batch.new]
     print(render_report(results))

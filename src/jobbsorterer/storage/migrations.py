@@ -85,6 +85,17 @@ MIGRATIONS: tuple[str, ...] = (
     );
     CREATE INDEX idx_resolutions_match ON resolutions (resolver, match_id);
     """,
+    """
+    ALTER TABLE nav_ads ADD COLUMN details_state TEXT NOT NULL DEFAULT 'pending';
+    ALTER TABLE nav_ads ADD COLUMN job_title TEXT;
+    ALTER TABLE nav_ads ADD COLUMN occupations TEXT;
+    ALTER TABLE nav_ads ADD COLUMN link TEXT;
+    ALTER TABLE nav_ads ADD COLUMN application_url TEXT;
+    ALTER TABLE nav_ads ADD COLUMN deadline TEXT;
+    ALTER TABLE nav_ads ADD COLUMN feed_updated TEXT;
+    ALTER TABLE nav_ads ADD COLUMN details_at TEXT;
+    CREATE INDEX idx_nav_ads_state ON nav_ads (details_state);
+    """,
 )
 
 
