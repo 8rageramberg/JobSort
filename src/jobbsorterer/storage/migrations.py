@@ -63,6 +63,28 @@ MIGRATIONS: tuple[str, ...] = (
         error TEXT
     );
     """,
+    """
+    CREATE TABLE nav_ads (
+        uuid TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        employer TEXT NOT NULL,
+        municipal TEXT,
+        last_seen TEXT NOT NULL
+    );
+    CREATE TABLE resolutions (
+        source_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        status TEXT NOT NULL,
+        resolver TEXT,
+        confidence REAL,
+        text_url TEXT,
+        text_hash TEXT,
+        match_id TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (source, source_id)
+    );
+    CREATE INDEX idx_resolutions_match ON resolutions (resolver, match_id);
+    """,
 )
 
 

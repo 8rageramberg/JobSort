@@ -14,7 +14,16 @@ from pydantic import SecretStr
 
 from jobbsorterer.domain.interfaces import HttpPoster
 from jobbsorterer.domain.models import DailyReport, HealthAlert
-from jobbsorterer.notify.format import APP_NAME, STRONG_MIN, link, score_of, scored, where, why
+from jobbsorterer.notify.format import (
+    APP_NAME,
+    STRONG_MIN,
+    link,
+    score_of,
+    scored,
+    title_only,
+    where,
+    why,
+)
 
 TOP_N = 3  # items in the push, and ntfy allows at most 3 action buttons
 HIGH_SCORE = 9
@@ -55,7 +64,8 @@ class NtfyNotifier:
         for item in strong[:TOP_N]:
             lines.append(f"{score_of(item)}  {where(item)}")
             if item.assessment and item.assessment.match.strip():
-                lines.append(f"   {why(item.assessment.match)}")
+                tag = " (title only)" if title_only(item, report) else ""
+                lines.append(f"   {why(item.assessment.match)}{tag}")
             if url := link(item):
                 label = f"Open {item.ref.company}"
                 actions.append({"action": "view", "label": label[:30], "url": url})

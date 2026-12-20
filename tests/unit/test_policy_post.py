@@ -83,3 +83,37 @@ def test_user_agent_and_robots_name_is_jobbradar() -> None:
 
     assert build_user_agent().startswith("Jobbradar/")
     assert ROBOT_AGENT == "Jobbradar"
+
+
+def test_get_uncached_never_touches_the_cache_but_keeps_the_rules(tmp_path: object) -> None:
+    from pathlib import Path
+
+    cache = Path(str(tmp_path)) / "cache"
+    seen: list[httpx.Request] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, text="body", headers={"ETag": "abc"})
+
+    c = PolicyHttpClient(
+        "t", cache_dir=cache, transport=httpx.MockTransport(handle), sleep=lambda _s: None
+    )
+    assert c.get_uncached("https://example.com/ad/1", {"Authorization": "Bearer x"}).body == "body"
+    c.get_uncached("https://example.com/ad/1")
+    assert not cache.exists() or not list(cache.glob("*"))  # nothing written, ever
+    assert all("if-none-match" not in r.headers for r in seen)
+    with pytest.raises(PolicyViolation):
+        c.get_uncached("https://www.finn.no/1")
+
+
+def test_get_uncached_respects_robots_txt() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /ad/")
+        raise AssertionError("must not fetch a disallowed path")
+
+    c = PolicyHttpClient("t", transport=httpx.MockTransport(handle), sleep=lambda _s: None)
+    with pytest.raises(PolicyViolation):
+        c.get_uncached("https://example.com/ad/1")

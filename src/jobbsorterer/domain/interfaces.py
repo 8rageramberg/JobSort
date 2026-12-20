@@ -19,6 +19,7 @@ from jobbsorterer.domain.models import (
     HealthAlert,
     HttpResponse,
     PostingRef,
+    ResolutionResult,
     ResolvedPosting,
     ScoringItem,
     ScoringResult,
@@ -55,6 +56,29 @@ class Resolver(Protocol):
 
     def resolve(self, ref: PostingRef) -> ResolvedPosting | None:
         """Return a match, or None if this resolver has none. Raises ``OSError``."""
+        ...
+
+
+class TextResolver(Protocol):
+    """Finds the full ad for a posting and returns its cleaned text (step 9).
+
+    Unlike ``Resolver`` (which only locates the text) this also extracts it, so a resolver can
+    parse its own format (NAV JSON, ATS API, HTML). Chained; the first ``found`` wins.
+    """
+
+    def resolve(self, ref: PostingRef) -> ResolutionResult:
+        """``found`` with text, ``ambiguous`` (several candidates), or ``none``.
+
+        Raises ``OSError`` on network failure and ``PolicyViolation`` if a rule forbids a request.
+        """
+        ...
+
+
+class UncachedHttpClient(Protocol):
+    """``PolicyHttpClient`` without the response cache, for data that must never be written."""
+
+    def get_uncached(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """Like ``HttpClient.get`` but nothing is cached. Same errors."""
         ...
 
 

@@ -47,3 +47,25 @@ def where(item: ScoredPosting) -> str:
 def link(item: ScoredPosting) -> str:
     """The FINN link for display. It is never fetched."""
     return str(item.ref.finn_url) if item.ref.finn_url else ""
+
+
+def any_text(report: DailyReport) -> bool:
+    """True if at least one posting was scored on the full ad text."""
+    return any(i.text_found for i in report.items)
+
+
+def title_only(item: ScoredPosting, report: DailyReport) -> bool:
+    """True if this item is scored on metadata only AND the report mixes both kinds."""
+    return any_text(report) and not item.text_found
+
+
+def coverage_note(report: DailyReport) -> str:
+    """The note at the bottom of the digest about what the scores are based on."""
+    if not any_text(report):
+        return METADATA_NOTE
+    scored_items = [i for i in report.items if i.assessment]
+    full = sum(1 for i in scored_items if i.text_found)
+    return (
+        f"{full} of {len(scored_items)} scored postings were scored on the full ad text; the "
+        "rest only on email metadata (job title, company, location), marked 'title only'."
+    )

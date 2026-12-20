@@ -12,45 +12,52 @@ from jobbsorterer.domain.models import DailyReport, HealthAlert, ScoredPosting
 from jobbsorterer.notify.format import (
     APP_NAME,
     MAYBE_MIN,
-    METADATA_NOTE,
     STRONG_MIN,
+    coverage_note,
     link,
     score_of,
     scored,
     sentences,
+    title_only,
 )
 from jobbsorterer.notify.smtp_mailer import SmtpMailer
 
 
-def _facts(item: ScoredPosting) -> str:
+def _facts(item: ScoredPosting, report: DailyReport) -> str:
     parts = [item.ref.company]
     if item.ref.location:
         parts.append(item.ref.location)
     if item.assessment and item.assessment.deadline:
         parts.append(f"deadline {item.assessment.deadline}")
+    if title_only(item, report):
+        parts.append("title only")
     return " · ".join(parts)
 
 
-def _item_lines(item: ScoredPosting) -> list[str]:
-    out = [f"{score_of(item) or '-'}  {item.ref.title}", f"   {_facts(item)}"]
+def _item_lines(item: ScoredPosting, report: DailyReport) -> list[str]:
+    out = [f"{score_of(item) or '-'}  {item.ref.title}", f"   {_facts(item, report)}"]
     if item.assessment:
         out.append(f"   {sentences(item.assessment.match, 2)}")
         if item.assessment.gaps:
             out.append(f"   Gaps: {'; '.join(item.assessment.gaps)}")
     if url := link(item):
         out.append(f"   {url}")
+    if item.ad_url:
+        out.append(f"   Ad: {item.ad_url}")
     return out
 
 
-def _item_html(item: ScoredPosting) -> str:
+def _item_html(item: ScoredPosting, report: DailyReport) -> str:
     url = link(item)
     title = escape(item.ref.title)
     head = f'<b>{score_of(item) or "-"}</b> <a href="{escape(url)}">{title}</a>' if url else title
-    html = f"{head}<br><small>{escape(_facts(item))}</small>"
+    html = f"{head}<br><small>{escape(_facts(item, report))}</small>"
     if item.assessment:
         html += f"<br>{escape(sentences(item.assessment.match, 2))}"
         if item.assessment.gaps:
             html += f"<br><i>Gaps: {escape('; '.join(item.assessment.gaps))}</i>"
+    if item.ad_url:
+        html += f'<br><a href="{escape(item.ad_url)}">Full ad</a>'
     return f"<li>{html}</li>"
 
 
@@ -101,11 +108,14 @@ class DigestEmailPublisher:
             text += [f"{name.upper()} ({len(items)})", ""]
             html.append(f"<h3>{escape(name)} ({len(items)})</h3><ol>")
             for item in items:
-                text += [*_item_lines(item), ""]
-                html.append(_item_html(item))
+                text += [*_item_lines(item, report), ""]
+                html.append(_item_html(item, report))
             html.append("</ol>")
-        text += [summary, "", METADATA_NOTE]
-        html += [f"<p>{escape(summary)}</p>", f"<p><small>{escape(METADATA_NOTE)}</small></p>"]
+        text += [summary, "", coverage_note(report)]
+        html += [
+            f"<p>{escape(summary)}</p>",
+            f"<p><small>{escape(coverage_note(report))}</small></p>",
+        ]
         return subject, "\n".join(text), "".join(html)
 
     def notify(self, report: DailyReport) -> None:

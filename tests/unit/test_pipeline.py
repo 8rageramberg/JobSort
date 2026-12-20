@@ -15,6 +15,8 @@ from jobbsorterer.domain.models import (
     FilterDecision,
     HealthAlert,
     PostingRef,
+    ResolvedPosting,
+    ResolvedText,
     ScoringItem,
     ScoringResult,
     SearchReport,
@@ -312,3 +314,79 @@ def test_skip_reason_too_early_and_already_done() -> None:
     assert skip_reason(at(13), at(7, 31)) is not None  # already succeeded this morning
     assert skip_reason(at(13), at(2, 0) - timedelta(days=1)) is None  # only yesterday's success
     assert skip_reason(at(13), at(3, 59)) is None  # a success before 04:00 does not count
+
+
+# -- step 9a: resolver wiring ------------------------------------------------------------------
+
+
+class RecordingScorer(FakeScorer):
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: list[ScoringItem] = []
+
+    def score(self, items: Sequence[ScoringItem]) -> ScoringResult:
+        self.items = list(items)
+        return super().score(items)
+
+
+class FakeResolving:
+    def __init__(self, texts: dict[str, str], warnings: list[str] | None = None) -> None:
+        self.texts, self.warnings, self.prepared = texts, warnings or [], 0
+
+    def prepare(self) -> list[str]:
+        self.prepared += 1
+        return self.warnings
+
+    def resolve(self, ref: PostingRef) -> ResolvedText | None:
+        req = self.texts.get(ref.source_id or "")
+        if req is None:
+            return None
+        resolved = ResolvedPosting(
+            ref=ref, text_url="https://arbeidsplassen.nav.no/stillinger/stilling/x",  # type: ignore[arg-type]
+            resolver="nav", match_confidence=0.95, text_hash="h",
+        )  # fmt: skip
+        clean = CleanPosting(requirements=req, deadline=date(2027, 1, 15), language="nb")
+        return ResolvedText(resolved=resolved, clean=clean)
+
+
+def run_with_resolver(
+    refs: list[PostingRef], resolving: FakeResolving, flt: object | None = None
+) -> tuple[FakeNotifier, RecordingScorer, FakeRepo]:
+    n, repo, scorer = FakeNotifier(), FakeRepo(), RecordingScorer()
+    DailyRun(
+        FakeSource(batch(refs)), repo, flt or FakeFilter(), scorer, [n],  # type: ignore[arg-type]
+        lambda: NOW, sleep=lambda _s: None, resolver=resolving,
+    ).run()  # fmt: skip
+    return n, scorer, repo
+
+
+def test_resolved_text_reaches_the_scorer_and_the_report() -> None:
+    n, scorer, _ = run_with_resolver([ref(1), ref(2)], FakeResolving({"1": "Krav: Python"}))
+    by_id = {i.id: i for i in scorer.items}
+    assert by_id["1"].requirements == "Krav: Python" and by_id["1"].deadline == date(2027, 1, 15)
+    assert by_id["2"].requirements == ""  # not found: metadata only
+    items = {i.ref.source_id: i for i in n.reports[0].items}
+    assert items["1"].text_found and items["1"].ad_url and not items["2"].text_found
+
+
+def test_prefilter_now_sees_the_ad_text() -> None:
+    from pathlib import Path
+
+    from jobbsorterer.filter.rules import RuleFilter, load_filter_config
+
+    flt = RuleFilter(load_filter_config(Path("config/filters.yaml")), date(2026, 12, 20))
+    text = "Du har minst 5 års erfaring med Java."
+    n, scorer, _ = run_with_resolver([ref(1), ref(2)], FakeResolving({"1": text}), flt)
+    assert [i.id for i in scorer.items] == ["2"]  # ad 1 needs 5 years: dropped before scoring
+    assert n.reports[0].n_dropped == 1
+
+
+def test_resolver_warnings_go_into_the_report() -> None:
+    n, _, _ = run_with_resolver([ref(1)], FakeResolving({}, ["⚠ NAV index not refreshed today"]))
+    assert "⚠ NAV index not refreshed today" in n.reports[0].warnings
+
+
+def test_resolver_is_not_used_when_there_is_nothing_new() -> None:
+    resolving = FakeResolving({})
+    run_with_resolver([], resolving)
+    assert resolving.prepared == 0

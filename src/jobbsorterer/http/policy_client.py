@@ -103,6 +103,15 @@ class PolicyHttpClient:
             body=resp.text,
         )
 
+    def get_uncached(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
+        """Like ``get`` but the response is never read from or written to the cache.
+
+        For NAV ad details: the raw response also holds contact data, which must never be
+        written to disk. Same denylist, robots.txt, pacing and retries.
+        """
+        resp = self._fetch(url, dict(headers or {}), check_robots=True)
+        return HttpResponse(url=url, status=resp.status_code, body=resp.text)  # type: ignore[arg-type]
+
     def post(self, url: str, body: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
         """POST ``body`` to an allowlisted host (``WRITE_ALLOWLIST``) over https.
 

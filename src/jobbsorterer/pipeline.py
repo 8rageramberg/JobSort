@@ -34,6 +34,7 @@ from jobbsorterer.domain.models import (
     DailyReport,
     HealthAlert,
     PostingRef,
+    ResolvedText,
     ScoredPosting,
     ScoringItem,
     SourceBatch,
@@ -65,6 +66,13 @@ def skip_reason(now: datetime, last_success: datetime | None) -> str | None:
     if last_success is not None and last_success.astimezone(OSLO) >= day_start:
         return "already ran successfully today"
     return None
+
+
+class Resolving(Protocol):
+    """What the daily run needs from the resolver chain (``resolve.chain.ResolverChain``)."""
+
+    def prepare(self) -> list[str]: ...
+    def resolve(self, ref: PostingRef) -> ResolvedText | None: ...
 
 
 class RunRepository(Protocol):
@@ -105,7 +113,9 @@ class DailyRun:
         now: Callable[[], datetime] = lambda: datetime.now(OSLO),
         sleep: Callable[[float], None] = time_module.sleep,
         retry_wait_s: float = FETCH_RETRY_WAIT_S,
+        resolver: Resolving | None = None,
     ) -> None:
+        self._resolver = resolver
         self._source = source
         self._repo = repo
         self._filter = prefilter
@@ -148,13 +158,21 @@ class DailyRun:
         ]
         fresh = [r for r in batch.new if r.source_id and not self._repo.has_seen(r, None)]
         out.n_new = len(fresh)
-        kept, dropped = self._prefilter(fresh)
+        texts: dict[str, ResolvedText] = {}
+        if self._resolver is not None and fresh:
+            warnings += self._resolver.prepare()
+            for ref in fresh:
+                if found := self._resolver.resolve(ref):
+                    texts[ref.source_id or ""] = found
+        kept, dropped = self._prefilter(fresh, texts)
         items: list[ScoredPosting] = []
         unscored = False
         assessments: dict[str, Assessment] = {}
         if kept:
             try:
-                result = self._scorer.score([self._item(r) for r in kept])
+                result = self._scorer.score(
+                    [self._item(r, texts.get(r.source_id or "")) for r in kept]
+                )
                 assessments = result.assessments
                 if result.skipped_ids:
                     warnings.append(
@@ -172,7 +190,15 @@ class DailyRun:
                 out.problems.append(f"scoring failed: {exc}")
         for ref in kept:
             assessment = assessments.get(ref.source_id or "")
-            items.append(ScoredPosting(ref=ref, assessment=assessment))
+            text = texts.get(ref.source_id or "")
+            items.append(
+                ScoredPosting(
+                    ref=ref,
+                    assessment=assessment,
+                    text_found=text is not None,
+                    ad_url=str(text.resolved.text_url) if text else None,
+                )
+            )
             if assessment is not None or not unscored:
                 self._repo.save(ref, None, assessment)
         for ref in dropped:
@@ -233,22 +259,29 @@ class DailyRun:
             for r in batch.search_reports
         )
 
-    def _prefilter(self, fresh: list[PostingRef]) -> tuple[list[PostingRef], list[PostingRef]]:
+    def _prefilter(
+        self, fresh: list[PostingRef], texts: dict[str, ResolvedText]
+    ) -> tuple[list[PostingRef], list[PostingRef]]:
         kept: list[PostingRef] = []
         dropped: list[PostingRef] = []
         stub = CleanPosting(requirements="", language="no")  # email metadata only
         for ref in fresh:
-            (kept if self._filter.decide(ref, stub).keep else dropped).append(ref)
+            found = texts.get(ref.source_id or "")
+            clean = found.clean if found else stub
+            (kept if self._filter.decide(ref, clean).keep else dropped).append(ref)
         return kept, dropped
 
     @staticmethod
-    def _item(ref: PostingRef) -> ScoringItem:
+    def _item(ref: PostingRef, found: ResolvedText | None) -> ScoringItem:
+        clean = found.clean if found else None
         return ScoringItem(
             id=ref.source_id or "",
             title=ref.title,
             company=ref.company,
             location=ref.location,
-            requirements="",
+            requirements=clean.requirements if clean else "",
+            about=clean.about if clean else "",
+            deadline=clean.deadline if clean else None,
         )
 
     def _deliver(self, out: RunOutcome, send: Callable[[Notifier], None]) -> None:

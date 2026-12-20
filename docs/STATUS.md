@@ -5,7 +5,7 @@ As of 2026-12-20.
 ## Open items
 - Step 7 (FINN email): PARTIAL, waiting for 10 alerts in the mailbox. Close Tue 22 Dec by running `uv run python scripts/finn_parse_all.py`: gate is 10 alerts at 100 % parse rate; the script also reports the HTML title parse rate (job title found per ad), expect about 90-95 % (some ads carry only the company name in the email and fall back to the ad headline; the fixture has 28 of 30).
 - Step 8 (Daily run): PARTIAL, waiting for 3 successful scheduled runs (20-22 Dec). Close Tue 22 Dec after checking the launchd logs (`launchctl print gui/$(id -u)/com.jobbsorterer.daily`, `data/logs/daily.out.log`) and confirming `data/logs/daily.err.log` contains no ntfy topic.
-- Step 9 (Find the posting): plan written, waiting for the user's approval, see `plans/step-09.md`. Nothing built yet.
+- Step 9 (Find the posting): plan approved (`plans/step-09.md`). 9a built (NAV resolver, extractor, resolutions, wiring), see `reports/step-09a.md`; real check: 0 of 31 FINN postings found at NAV, so resolvers 2-4 matter. First scheduled run with the resolver is tomorrow (watch `data/logs/daily.out.log`).
 - Keep this section updated until steps 7 and 8 are closed.
 
 ## Steps

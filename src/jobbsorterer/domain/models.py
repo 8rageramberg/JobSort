@@ -155,6 +155,8 @@ class ScoredPosting(_Model):
 
     ref: PostingRef
     assessment: Assessment | None = None
+    text_found: bool = False  # True if the score is based on the full ad, not only the title
+    ad_url: str | None = None  # where the full ad was found (never finn.no); shown as a link
 
 
 class DailyReport(_Model):
@@ -222,6 +224,24 @@ class HttpResponse(_Model):
     from_cache: bool = False
 
 
+class ResolvedText(_Model):
+    """A found ad: where it is, how sure we are, and the cleaned text for scoring.
+
+    The text stays on this machine (local cache, max 30 days); only derived data leaves it.
+    """
+
+    resolved: ResolvedPosting
+    clean: CleanPosting
+
+
+class ResolutionResult(_Model):
+    """Outcome of one resolver for one posting."""
+
+    status: Literal["found", "ambiguous", "none"]
+    text: ResolvedText | None = None
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
 class FilterDecision(_Model):
     """Pre-filter verdict; ``reason`` explains drops in the report."""
 
@@ -239,6 +259,8 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     Assessment,
     Commute,
     Feedback,
+    ResolutionResult,
+    ResolvedText,
     SearchReport,
     SourceBatch,
     ScoredPosting,

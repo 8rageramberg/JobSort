@@ -28,5 +28,7 @@ class Settings(BaseSettings):
     ntfy_server: str = "https://ntfy.sh"
     ntfy_min_score: int = Field(default=7, ge=1, le=10)
     finn_lookback_days: int = Field(default=2, ge=1, le=7)
+    nav_index_lookback_days: int = Field(default=45, ge=1, le=120)
+    text_cache_dir: Path = Path("data/cache/text")
     max_postings_per_call: int = Field(default=100, gt=0)
     max_chars_per_call: int = Field(default=60_000, gt=0)

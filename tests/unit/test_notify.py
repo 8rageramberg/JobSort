@@ -297,3 +297,26 @@ def test_why_line_uses_a_short_first_sentence_whole() -> None:
     assert why("LLM eval in research team, open to grads. More text here.") == (
         "LLM eval in research team, open to grads"
     )
+
+
+def mixed_report() -> DailyReport:
+    full = posting(1, 9).model_copy(
+        update={"text_found": True, "ad_url": "https://arbeidsplassen.nav.no/x/1"}
+    )
+    return report(items=[full, posting(2, 8)], warnings=[])
+
+
+def test_title_only_marker_only_when_the_report_mixes_both() -> None:
+    p = push(mixed_report())
+    assert str(p["message"]).count("(title only)") == 1
+    assert "(title only)" not in str(push(report())["message"])  # none has text: no noise
+    _, text, html = digest(mixed_report())
+    assert "Firma 2 · Oslo · title only" in text and "Firma 1 · Oslo · title only" not in text
+    assert "Ad: https://arbeidsplassen.nav.no/x/1" in text
+    assert "1 of 2 scored postings were scored on the full ad text" in text
+    assert 'href="https://arbeidsplassen.nav.no/x/1"' in html
+
+
+def test_digest_note_unchanged_when_no_ad_text_was_found() -> None:
+    _, text, _ = digest(report())
+    assert text.rstrip().endswith("until the full posting text is available (step 9).")

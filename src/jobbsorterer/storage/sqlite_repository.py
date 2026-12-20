@@ -78,6 +78,73 @@ class SqliteRepository:
         row = self._conn.execute("SELECT MAX(started_at) FROM runs WHERE status = 'ok'").fetchone()
         return datetime.fromisoformat(row[0]) if row and row[0] else None
 
+    # -- NAV index and resolutions (no posting text is ever stored here) ---------
+
+    def upsert_nav_ads(self, refs: Sequence[PostingRef]) -> None:
+        """Remember which NAV ads exist (title, employer, municipality only)."""
+        self._conn.executemany(
+            "INSERT INTO nav_ads (uuid, title, employer, municipal, last_seen) VALUES (?,?,?,?,?)"
+            " ON CONFLICT(uuid) DO UPDATE SET title=excluded.title, employer=excluded.employer,"
+            " municipal=excluded.municipal, last_seen=excluded.last_seen",
+            [
+                (r.source_id, r.title, r.company, r.location, self._now().isoformat())
+                for r in refs
+                if r.source_id
+            ],
+        )
+
+    def remove_nav_ads(self, uuids: Sequence[str]) -> list[str]:
+        """Forget inactive NAV ads at once (NAV terms) and return the FINN ids resolved to them.
+
+        The caller deletes the cached text of those postings.
+        """
+        affected: list[str] = []
+        for ad_id in uuids:
+            self._conn.execute("DELETE FROM nav_ads WHERE uuid = ?", (ad_id,))
+            rows = self._conn.execute(
+                "SELECT source_id FROM resolutions WHERE resolver = 'nav' AND match_id = ?",
+                (ad_id,),
+            ).fetchall()
+            affected += [r[0] for r in rows]
+            self._conn.execute(
+                "UPDATE resolutions SET status='removed', text_url=NULL, text_hash=NULL "
+                "WHERE resolver = 'nav' AND match_id = ?",
+                (ad_id,),
+            )
+        return affected
+
+    def nav_ads(self) -> list[tuple[str, str, str, str | None]]:
+        """All indexed active NAV ads as ``(uuid, title, employer, municipal)``."""
+        rows = self._conn.execute("SELECT uuid, title, employer, municipal FROM nav_ads").fetchall()
+        return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+    def save_resolution(
+        self,
+        ref: PostingRef,
+        status: str,
+        resolver: str | None = None,
+        confidence: float | None = None,
+        text_url: str | None = None,
+        text_hash: str | None = None,
+        match_id: str | None = None,
+    ) -> None:
+        """Record how a posting was resolved (for the 2-week coverage measurement)."""
+        self._conn.execute(
+            "INSERT OR REPLACE INTO resolutions (source_id, source, status, resolver, confidence,"
+            " text_url, text_hash, match_id, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                ref.source_id, ref.source, status, resolver, confidence,
+                text_url, text_hash, match_id, self._now().isoformat(),
+            ),
+        )  # fmt: skip
+
+    def resolution_counts(self) -> dict[str, int]:
+        """Counts per ``resolver/status`` (status alone when no resolver), for the report."""
+        rows = self._conn.execute(
+            "SELECT COALESCE(resolver || '/', '') || status, COUNT(*) FROM resolutions GROUP BY 1"
+        ).fetchall()
+        return {r[0]: int(r[1]) for r in rows}
+
     def failed_with_error_since(self, error: str, since: datetime) -> bool:
         """True if a finished run since ``since`` failed with exactly this error text."""
         row = self._conn.execute(

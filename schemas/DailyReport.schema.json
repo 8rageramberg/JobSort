@@ -183,6 +183,18 @@
       "additionalProperties": false,
       "description": "A new posting with its assessment (None if it could not be scored today).",
       "properties": {
+        "ad_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ad Url"
+        },
         "assessment": {
           "anyOf": [
             {
@@ -196,6 +208,11 @@
         },
         "ref": {
           "$ref": "#/$defs/PostingRef"
+        },
+        "text_found": {
+          "default": false,
+          "title": "Text Found",
+          "type": "boolean"
         }
       },
       "required": [

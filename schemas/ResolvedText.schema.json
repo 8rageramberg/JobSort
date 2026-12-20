@@ -1,0 +1,213 @@
+{
+  "$defs": {
+    "CleanPosting": {
+      "additionalProperties": false,
+      "description": "What the LLM sees: the requirements section and a short description.",
+      "properties": {
+        "about": {
+          "default": "",
+          "title": "About",
+          "type": "string"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline"
+        },
+        "language": {
+          "maxLength": 8,
+          "minLength": 2,
+          "title": "Language",
+          "type": "string"
+        },
+        "requirements": {
+          "title": "Requirements",
+          "type": "string"
+        },
+        "salary_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Salary Text"
+        }
+      },
+      "required": [
+        "requirements",
+        "language"
+      ],
+      "title": "CleanPosting",
+      "type": "object"
+    },
+    "PostingRef": {
+      "additionalProperties": false,
+      "description": "A reference to a posting from an email alert or the NAV feed.\n\n``finn_url`` is shown to the user and never fetched.",
+      "properties": {
+        "company": {
+          "minLength": 1,
+          "title": "Company",
+          "type": "string"
+        },
+        "finn_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finn Url"
+        },
+        "headline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Headline"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "search_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Search Name"
+        },
+        "seen_at": {
+          "format": "date-time",
+          "title": "Seen At",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "nav",
+            "finn_email"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "title",
+        "company",
+        "seen_at"
+      ],
+      "title": "PostingRef",
+      "type": "object"
+    },
+    "ResolvedPosting": {
+      "additionalProperties": false,
+      "description": "A posting whose full text location was found. ``text_url`` is never FINN.",
+      "properties": {
+        "match_confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Match Confidence",
+          "type": "number"
+        },
+        "ref": {
+          "$ref": "#/$defs/PostingRef"
+        },
+        "resolver": {
+          "minLength": 1,
+          "title": "Resolver",
+          "type": "string"
+        },
+        "text_hash": {
+          "minLength": 1,
+          "title": "Text Hash",
+          "type": "string"
+        },
+        "text_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Text Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "text_url",
+        "resolver",
+        "match_confidence",
+        "text_hash"
+      ],
+      "title": "ResolvedPosting",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A found ad: where it is, how sure we are, and the cleaned text for scoring.\n\nThe text stays on this machine (local cache, max 30 days); only derived data leaves it.",
+  "properties": {
+    "clean": {
+      "$ref": "#/$defs/CleanPosting"
+    },
+    "resolved": {
+      "$ref": "#/$defs/ResolvedPosting"
+    }
+  },
+  "required": [
+    "resolved",
+    "clean"
+  ],
+  "title": "ResolvedText",
+  "type": "object"
+}

@@ -1,0 +1,47 @@
+{
+ "uuid": "11111111-1111-1111-1111-111111111111",
+ "status": "ACTIVE",
+ "sistEndret": "2026-12-19T10:00:00+01:00",
+ "ad_content": {
+  "uuid": "11111111-1111-1111-1111-111111111111",
+  "published": "2026-12-10T00:00:00+01:00",
+  "expires": "2027-01-18T00:00:00+01:00",
+  "updated": "2026-12-19T10:00:00+01:00",
+  "workLocations": [
+   {
+    "country": "NORGE",
+    "address": "Testveien 1",
+    "city": "OSLO",
+    "postalCode": "0150",
+    "county": "OSLO",
+    "municipal": "OSLO"
+   }
+  ],
+  "contactList": [
+   {
+    "name": "FAKE CONTACT NAME",
+    "email": "fake.contact@example.invalid",
+    "phone": "99999999",
+    "role": null,
+    "title": "FAKE CONTACT TITLE"
+   }
+  ],
+  "title": "Data Engineer - Oslo",
+  "description": "<section id=\"arb-aapningstekst\"><p>Vi er et teknologiselskap i Oslo som bygger digitale tjenester for hele Norge.</p></section><section id=\"arb-serEtter\"><h2>Hva vi ser etter</h2><ul><li><p>Mastergrad i informatikk eller tilsvarende</p></li><li><p>Minst 3 års relevant erfaring med Python</p></li><li><p>Erfaring med skyplattformer er en fordel</p></li></ul></section><section id=\"arb-arbeidsoppgaver\"><h2>Arbeidsoppgaver</h2><ul><li><p>Utvikle dataplattformen</p></li></ul></section><section id=\"arb-tilbyr\"><h2>Vi tilbyr</h2><p>Gode betingelser og fleksibel arbeidstid.</p></section>",
+  "sourceurl": "",
+  "source": "DIR",
+  "applicationUrl": "",
+  "applicationDue": "2027-01-15",
+  "jobtitle": "Data Engineer",
+  "link": "https://arbeidsplassen.nav.no/stillinger/stilling/11111111-1111-1111-1111-111111111111",
+  "employer": {
+   "name": "Eksempel Teknologi AS",
+   "orgnr": "999999999",
+   "description": "x",
+   "homepage": "https://eksempel.example.invalid"
+  },
+  "engagementtype": "Fast",
+  "extent": "Heltid",
+  "sector": "Privat"
+ }
+}
