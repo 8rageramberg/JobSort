@@ -51,6 +51,8 @@ class SqliteRepository:
 
     def start_run(self) -> str:
         """Open a run and return its id; later ``save`` calls are tagged with it."""
+        # A run still marked running was killed or crashed (e.g. the Mac went to sleep).
+        self._conn.execute("UPDATE runs SET status='crashed' WHERE status='running'")
         run_id = uuid.uuid4().hex
         self._conn.execute(
             "INSERT INTO runs (id, started_at, status) VALUES (?, ?, 'running')",
@@ -75,6 +77,14 @@ class SqliteRepository:
         """Start time of the most recent finished run with status ok (None if there is none)."""
         row = self._conn.execute("SELECT MAX(started_at) FROM runs WHERE status = 'ok'").fetchone()
         return datetime.fromisoformat(row[0]) if row and row[0] else None
+
+    def failed_with_error_since(self, error: str, since: datetime) -> bool:
+        """True if a finished run since ``since`` failed with exactly this error text."""
+        row = self._conn.execute(
+            "SELECT 1 FROM runs WHERE status = 'failed' AND error = ? AND started_at >= ?",
+            (error, since.astimezone(UTC).isoformat()),
+        ).fetchone()
+        return row is not None
 
     # -- Repository ---------------------------------------------------------
 

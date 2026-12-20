@@ -21,7 +21,7 @@ eval:
 	uv run python scripts/eval_scoring.py
 
 run:
-	uv run python -m jobbsorterer.run
+	uv run python -m jobbsorterer.run --force
 
 launchd-plist:
 	uv run python scripts/make_launchd_plist.py

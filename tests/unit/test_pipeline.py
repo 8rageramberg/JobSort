@@ -20,8 +20,8 @@ from jobbsorterer.domain.models import (
     SearchReport,
     SourceBatch,
 )
-from jobbsorterer.pipeline import OSLO, DailyRun
-from jobbsorterer.sources.finn_email import FinnEmailError, FinnLoginError
+from jobbsorterer.pipeline import OSLO, DailyRun, skip_reason
+from jobbsorterer.sources.finn_email import FinnConnectionError, FinnEmailError, FinnLoginError
 
 NOW = datetime(2026, 12, 19, 7, 30, tzinfo=OSLO)
 ALERT_AT = datetime(2026, 12, 19, 3, 17, tzinfo=OSLO)
@@ -43,24 +43,34 @@ def batch(refs: list[PostingRef], reports: list[SearchReport] | None = None) -> 
 
 
 class FakeSource:
-    def __init__(self, result: SourceBatch | Exception) -> None:
-        self.result = result
+    """Returns/raises each result in turn; the last one repeats."""
+
+    def __init__(self, result: SourceBatch | Exception | list[SourceBatch | Exception]) -> None:
+        self.results = result if isinstance(result, list) else [result]
+        self.calls = 0
 
     def fetch_new(self) -> SourceBatch:
-        if isinstance(self.result, Exception):
-            raise self.result
-        return self.result
+        item = self.results[min(self.calls, len(self.results) - 1)]
+        self.calls += 1
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 class FakeRepo:
     def __init__(self, seen: set[str] | None = None) -> None:
         self.seen = seen or set()
         self.last_ok: datetime | None = None
+        self.failed_errors: set[str] = set()
+        self.fetch_calls = 0
         self.saved: dict[str, Assessment | None] = {}
         self.status: str | None = None
 
     def last_success_at(self) -> datetime | None:
         return self.last_ok
+
+    def failed_with_error_since(self, error: str, since: datetime) -> bool:
+        return error in self.failed_errors
 
     def start_run(self) -> str:
         return "r"
@@ -117,7 +127,7 @@ class FakeNotifier:
 
 
 def run(
-    source: SourceBatch | Exception,
+    source: SourceBatch | Exception | list[SourceBatch | Exception],
     scorer: FakeScorer | None = None,
     repo: FakeRepo | None = None,
     notifiers: list[FakeNotifier] | None = None,
@@ -126,7 +136,9 @@ def run(
     notifiers = notifiers or [FakeNotifier()]
     repo = repo or FakeRepo()
     scorer = scorer or FakeScorer()
-    DailyRun(FakeSource(source), repo, FakeFilter(), scorer, notifiers, lambda: now).run()
+    src = FakeSource(source)
+    DailyRun(src, repo, FakeFilter(), scorer, notifiers, lambda: now, sleep=lambda _s: None).run()
+    repo.fetch_calls = src.calls
     return notifiers[0], repo, scorer
 
 
@@ -252,3 +264,51 @@ def test_all_truncation_warnings_shown_on_the_first_run() -> None:
 def test_health_problems_are_in_the_report_too() -> None:
     n, _, _ = run(batch([ref(1)]), FakeScorer(error=ScoringAuthError("not logged in")))
     assert any("not logged in" in p for p in n.reports[0].problems)
+
+
+def test_connection_drop_is_retried_and_then_succeeds() -> None:
+    n, repo, _ = run([FinnConnectionError("x"), FinnConnectionError("x"), batch([ref(1)])])
+    assert repo.fetch_calls == 3
+    assert len(n.reports) == 1 and not n.alerts
+
+
+def test_connection_drop_after_all_retries_alerts_once() -> None:
+    n, repo, _ = run(FinnConnectionError("x"))
+    assert repo.fetch_calls == 3
+    assert "connection dropped" in n.alerts[0].problems[0]
+    assert repo.status == "failed"
+
+
+def test_login_failure_is_not_retried() -> None:
+    _, repo, _ = run(FinnLoginError("x"))
+    assert repo.fetch_calls == 1
+
+
+def test_same_problem_is_not_alerted_twice_in_a_day() -> None:
+    repo = FakeRepo()
+    repo.failed_errors = {"FINN mailbox unreachable: the connection dropped (network?)"}
+    n, _, _ = run(FinnConnectionError("x"), repo=repo)
+    assert n.alerts == []  # an earlier run today already told the user
+
+
+def test_an_unexpected_crash_becomes_an_alert_not_a_traceback() -> None:
+    class Boom(FakeFilter):
+        def decide(self, ref: PostingRef, posting: CleanPosting) -> FilterDecision:
+            raise ValueError("boom")
+
+    n, repo = FakeNotifier(), FakeRepo()
+    out = DailyRun(FakeSource(batch([ref(1)])), repo, Boom(), FakeScorer(), [n], lambda: NOW).run()
+    assert out.status == "failed"
+    assert "crashed (ValueError)" in n.alerts[0].problems[0]
+    assert repo.status == "failed"
+
+
+def test_skip_reason_too_early_and_already_done() -> None:
+    def at(h: int, m: int = 0) -> datetime:
+        return datetime(2026, 12, 20, h, m, tzinfo=OSLO)
+
+    assert skip_reason(at(3, 30), None) is not None  # before the alerts arrive
+    assert skip_reason(at(13), None) is None  # first run of the day
+    assert skip_reason(at(13), at(7, 31)) is not None  # already succeeded this morning
+    assert skip_reason(at(13), at(2, 0) - timedelta(days=1)) is None  # only yesterday's success
+    assert skip_reason(at(13), at(3, 59)) is None  # a success before 04:00 does not count

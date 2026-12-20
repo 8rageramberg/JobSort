@@ -102,3 +102,9 @@ Scores are based on email metadata only (job title, company, location) until the
 title: Jobbradar · no strong matches today | priority: 2
 2 scored · 19 filtered · digest in mail
 ```
+
+## Step 8 addendum 2: first scheduled run failed; fixes (2026-12-20)
+- What failed: the 07:30 job fired late (the Mac was in a short wake), connected to Gmail, and the connection dropped mid-fetch (`imaplib.IMAP4.abort: socket error: EOF`). My code only handled login errors, so the job crashed with a traceback: no alert, no digest, the run stayed "running", exit code 1.
+- Fixes: dropped or unreachable connections are `FinnConnectionError` and are retried 3 times, 30 s apart; any unexpected crash now becomes a health alert and a failed run; a run left "running" is marked "crashed" by the next run; the same problem is alerted at most once a day.
+- Schedule: the job now triggers at login and hourly 07:30-21:30; a slot missed during sleep runs once on wake. `skip_reason` makes extra triggers harmless (before 04:00 Oslo, or already succeeded today). `make run` uses `--force`.
+- Tests: 246 green (10 new: connection errors, retries, crash alert, alert dedupe, skip guard, hourly plist). Existing tests unchanged apart from my own `FakeRepo`/`FakeSource` helpers in `test_pipeline.py`.

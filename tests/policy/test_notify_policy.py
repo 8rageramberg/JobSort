@@ -50,3 +50,10 @@ def test_ntfy_uses_the_policy_poster_only() -> None:
     text = (SRC / "notify" / "ntfy.py").read_text()
     assert "httpx" not in text and "requests" not in text
     assert "HttpPoster" in text
+
+
+def test_launchd_runs_hourly_and_at_login_so_a_sleeping_mac_catches_up() -> None:
+    template = (ROOT / "deploy" / "com.jobbsorterer.daily.plist.template").read_text()
+    assert "<key>RunAtLoad</key><true/>" in template
+    assert template.count("<key>Hour</key>") >= 12
+    assert "--force" not in template  # scheduled triggers must keep the guard

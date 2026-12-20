@@ -95,6 +95,10 @@ class FinnEmailError(Exception):
     """Credentials missing, login failed, or an alert could not be parsed well enough."""
 
 
+class FinnConnectionError(FinnEmailError):
+    """The connection to Gmail failed or dropped (network down, Mac in a short wake). Retryable."""
+
+
 class FinnLoginError(FinnEmailError):
     """The IMAP login or mailbox open failed (wrong or revoked app password, IMAP disabled)."""
 
@@ -270,13 +274,18 @@ class FinnEmailSource:
                     )
                 alerts.append(parsed)
             return alerts
+        except (imaplib.IMAP4.error, OSError):
+            raise FinnConnectionError("connection to the mailbox dropped") from None
         finally:
             self._close(conn)
 
     def _search(self, since_days: int | None) -> tuple[ImapConnection, list[bytes]]:
         if not self._user or not self._password:
             raise FinnEmailError("IMAP credentials missing in .env")
-        conn = self._connect()
+        try:
+            conn = self._connect()
+        except OSError:
+            raise FinnConnectionError("could not reach the mail server") from None
         try:
             conn.login(self._user, self._password)
             status, _ = conn.select("INBOX", readonly=True)
@@ -287,9 +296,15 @@ class FinnEmailSource:
                 since = (datetime.now(UTC) - timedelta(days=since_days - 1)).strftime("%d-%b-%Y")
                 criteria += ["SINCE", since]
             status, data = conn.search(None, *criteria)
+        except imaplib.IMAP4.abort:
+            self._close(conn)
+            raise FinnConnectionError("connection dropped during login") from None
         except imaplib.IMAP4.error:
             self._close(conn)
             raise FinnLoginError("IMAP login or search failed") from None
+        except OSError:
+            self._close(conn)
+            raise FinnConnectionError("connection failed during login") from None
         return conn, data[0].split() if status == "OK" and data and data[0] else []
 
     @staticmethod

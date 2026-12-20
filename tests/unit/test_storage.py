@@ -187,3 +187,16 @@ def test_last_success_at_ignores_failed_and_running_runs(tmp_path: Path) -> None
     assert first is not None
     repo.start_run()  # running, not a success yet
     assert repo.last_success_at() == first
+
+
+def test_orphaned_running_run_is_marked_crashed_and_failed_errors_are_found(tmp_path: Path) -> None:
+    repo = SqliteRepository(tmp_path / "db.sqlite")
+    repo.start_run()  # never finished: the process was killed
+    repo.start_run()
+    repo.finish_run("failed", "same problem")
+    statuses = [r["status"] for r in repo.runs()]
+    assert sorted(statuses) == ["crashed", "failed"]
+    day = datetime(2026, 1, 1, tzinfo=UTC)
+    assert repo.failed_with_error_since("same problem", day)
+    assert not repo.failed_with_error_since("other problem", day)
+    assert not repo.failed_with_error_since("same problem", datetime(2999, 1, 1, tzinfo=UTC))

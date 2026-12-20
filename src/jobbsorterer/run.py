@@ -1,8 +1,9 @@
 """Entry point of the daily run: ``python -m jobbsorterer.run`` (launchd calls this).
 
-Wires real implementations from ``.env`` and runs ``DailyRun`` once. Prints one summary line
-without personal data. Exit codes: 0 ok, 1 run had problems or nothing could be delivered,
-2 configuration error (missing credentials, profile or notifier).
+Wires real implementations from ``.env`` and runs ``DailyRun`` once. launchd triggers it
+hourly and at login; ``skip_reason`` makes every trigger after the first success a no-op.
+Prints one summary line without personal data. Exit codes: 0 ok, 1 run had problems or
+nothing could be delivered, 2 configuration error (missing credentials, profile or notifier).
 """
 
 import sys
@@ -17,7 +18,7 @@ from jobbsorterer.logging_setup import configure_logging
 from jobbsorterer.notify.digest_email import DigestEmailPublisher
 from jobbsorterer.notify.ntfy import NtfyNotifier
 from jobbsorterer.notify.smtp_mailer import SmtpMailer
-from jobbsorterer.pipeline import OSLO, DailyRun
+from jobbsorterer.pipeline import OSLO, DailyRun, skip_reason
 from jobbsorterer.scoring.claude_code import ClaudeCodeScorer
 from jobbsorterer.scoring.prompt import load_system_prompt
 from jobbsorterer.scoring.runner import ClaudeCliRunner
@@ -27,8 +28,9 @@ from jobbsorterer.storage.sqlite_repository import SqliteRepository
 PROMPT_VERSION = "v001"
 
 
-def main() -> int:
-    """Run once. See the module docstring for exit codes."""
+def main(argv: list[str] | None = None) -> int:
+    """Run once. ``--force`` skips the "too early / already done today" guard."""
+    force = "--force" in (sys.argv[1:] if argv is None else argv)
     s = Settings()
     configure_logging(s.log_level)
     user = s.user_email.get_secret_value() if s.user_email else None
@@ -58,6 +60,9 @@ def main() -> int:
         return 2
     repo = SqliteRepository(s.db_path)
     try:
+        if not force and (why := skip_reason(datetime.now(OSLO), repo.last_success_at())):
+            print(f"skipped: {why}")
+            return 0
         scorer = ClaudeCodeScorer(
             ClaudeCliRunner(),
             load_system_prompt(PROMPT_VERSION, profile.read_text()),

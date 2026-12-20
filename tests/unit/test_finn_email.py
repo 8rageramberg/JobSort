@@ -172,3 +172,33 @@ def test_senior_title_from_html_reaches_the_prefilter() -> None:
     stub = CleanPosting(requirements="", language="no")
     by_id = {r.source_id: r for r in parse_alert(HTML_FIXTURE.read_bytes()).refs}
     assert not flt.decide(by_id["483077929"], stub).keep  # "Senior ..." was hidden by the headline
+
+
+def test_connection_errors_become_connection_errors_not_tracebacks() -> None:
+    import imaplib
+
+    from jobbsorterer.sources.finn_email import FinnConnectionError, FinnLoginError
+
+    class DropsOnFetch(FakeImap):
+        def fetch(self, message_set: str, message_parts: str) -> tuple[str, list[object]]:
+            raise imaplib.IMAP4.abort("socket error: EOF")
+
+    class DropsOnSearch(FakeImap):
+        def search(self, charset: None, *criteria: str) -> tuple[str, list[bytes]]:
+            raise imaplib.IMAP4.abort("socket error: EOF")
+
+    class BadPassword(FakeImap):
+        def login(self, user: str, password: str) -> tuple[str, list[bytes]]:
+            raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
+
+    def unreachable() -> FakeImap:
+        raise OSError("network is down")
+
+    raw = FIXTURE.read_bytes()
+    for fake in (DropsOnFetch(raw), DropsOnSearch(raw)):
+        with pytest.raises(FinnConnectionError):
+            FinnEmailSource("u", "p", connect=lambda f=fake: f).fetch_new()  # type: ignore[misc]
+    with pytest.raises(FinnConnectionError):
+        FinnEmailSource("u", "p", connect=unreachable).fetch_new()
+    with pytest.raises(FinnLoginError):
+        FinnEmailSource("u", "p", connect=lambda: BadPassword(raw)).fetch_new()
