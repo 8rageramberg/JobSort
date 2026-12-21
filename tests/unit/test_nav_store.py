@@ -2,7 +2,6 @@
 
 import json
 import logging
-import sqlite3
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -188,7 +187,7 @@ def test_etag_saved_and_304_means_no_change() -> None:
     batch = NavFeedSource(http2, repo, lambda: TOKEN, now=lambda: NOW).fetch_new()
     assert not batch.new and not batch.inactive_ids
     assert http2.requests[0][1].get("If-None-Match") == '"v1"'
-    assert http2.requests[0][0].startswith(BASE_URL)
+    assert http2.requests[0][0] == BASE_URL + "/api/v1/feed?poll=1"  # polls the saved cursor
 
 
 def test_nav_config_loads_and_it_filter_is_off_when_list_empty() -> None:
@@ -202,7 +201,12 @@ def test_migration_5_adds_detail_columns() -> None:
     cols = {r[1] for r in repo._conn.execute("PRAGMA table_info(nav_ads)")}  # noqa: SLF001
     assert {"details_state", "job_title", "occupations", "link", "application_url"} <= cols
     assert not any("contact" in c for c in cols)
-    assert isinstance(repo._conn, sqlite3.Connection)  # noqa: SLF001
+    assert repo._conn.execute("PRAGMA user_version").fetchone()[0] >= 5  # noqa: SLF001
+    repo._conn.execute(  # noqa: SLF001
+        "INSERT INTO nav_ads (uuid, title, employer, municipal, last_seen)"
+        " VALUES ('old','t','e','Oslo','2026-12-01')"
+    )  # a row written the old way (without detail columns) must default to "details pending"
+    assert repo.nav_pending(10) == ["old"]
 
 
 def test_lock_is_exclusive(tmp_path: Path) -> None:
