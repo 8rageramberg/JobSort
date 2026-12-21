@@ -29,4 +29,4 @@ occupation_allow: []
 
 # Scheduled run: how long the daily job may spend fetching ad details (seconds). The one-off
 # `make nav-sync` has no such limit.
-daily_detail_budget_s: 600
+daily_detail_budget_s: 120

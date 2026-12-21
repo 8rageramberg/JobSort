@@ -390,3 +390,22 @@ def test_resolver_is_not_used_when_there_is_nothing_new() -> None:
     resolving = FakeResolving({})
     run_with_resolver([], resolving)
     assert resolving.prepared == 0
+
+
+def test_network_wait_retries_then_gives_up() -> None:
+    from jobbsorterer.run import network_up
+
+    calls: list[str] = []
+
+    def flaky(host: str) -> None:
+        calls.append(host)
+        if len(calls) < 3:
+            raise OSError("no dns")
+
+    sleeps: list[float] = []
+    assert network_up(("a",), 60, sleeps.append, flaky) is True and len(sleeps) == 2
+
+    def down(host: str) -> None:
+        raise OSError("no dns")
+
+    assert network_up(("a",), 10, lambda _s: None, down) is False

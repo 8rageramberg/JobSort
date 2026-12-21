@@ -11,6 +11,7 @@ Errors: ``PolicyViolation`` if a rule forbids the request (never retried);
 
 import hashlib
 import json
+import socket
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -34,6 +35,11 @@ def build_user_agent(contact: str | None = None) -> str:
     """Build the User-Agent; ``contact`` is optional and comes from local config."""
     base = "Jobbradar/0.1 (personal non-commercial job search tool; respects robots.txt"
     return base + (f"; contact: {contact})" if contact else ")")
+
+
+def resolve_host(host: str) -> object:
+    """DNS lookup only (no request is sent); raises ``OSError`` while the network is down."""
+    return socket.getaddrinfo(host, 443)
 
 
 class PolicyHttpClient:

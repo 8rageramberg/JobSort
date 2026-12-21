@@ -7,13 +7,15 @@ nothing could be delivered, 2 configuration error (missing credentials, profile 
 """
 
 import sys
+import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from jobbsorterer.config import Settings
 from jobbsorterer.domain.interfaces import Notifier
 from jobbsorterer.filter.rules import RuleFilter, load_filter_config
-from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent
+from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent, resolve_host
 from jobbsorterer.logging_setup import configure_logging
 from jobbsorterer.notify.digest_email import DigestEmailPublisher
 from jobbsorterer.notify.ntfy import NtfyNotifier
@@ -31,6 +33,33 @@ from jobbsorterer.sources.finn_email import FinnEmailSource
 from jobbsorterer.storage.sqlite_repository import SqliteRepository
 
 PROMPT_VERSION = "v001"
+
+
+NETWORK_HOSTS = ("imap.gmail.com", "ntfy.sh")
+
+
+def network_up(
+    hosts: tuple[str, ...] = NETWORK_HOSTS,
+    wait_s: float = 180.0,
+    sleep: Callable[[float], None] = time.sleep,
+    resolve: Callable[[str], object] = resolve_host,
+) -> bool:
+    """Wait up to ``wait_s`` for DNS to work (e.g. right after opening the laptop).
+
+    Returns False if the network never came up; the caller then exits quietly and the next
+    hourly trigger tries again, instead of failing the run and sending an alert.
+    """
+    waited = 0.0
+    while True:
+        try:
+            for host in hosts:
+                resolve(host)
+            return True
+        except OSError:
+            if waited >= wait_s:
+                return False
+            sleep(5)
+            waited += 5
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not force and (why := skip_reason(datetime.now(OSLO), repo.last_success_at())):
             print(f"skipped: {why}")
+            return 0
+        if not network_up():
+            print("skipped: no network yet, the next hourly trigger will retry")
             return 0
         scorer = ClaudeCodeScorer(
             ClaudeCliRunner(),
