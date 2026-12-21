@@ -135,11 +135,12 @@ class FeedHttp:
         self, items: list[dict[str, str]], status: int = 200, next_url: str | None = None
     ) -> None:
         self.items, self.status, self.next_url = items, status, next_url
+        self.next_id: str | None = None
         self.requests: list[tuple[str, dict[str, str]]] = []
 
     def get(self, url: str, headers: Mapping[str, str] | None = None) -> HttpResponse:
         self.requests.append((url, dict(headers or {})))
-        body = json.dumps({"items": self.items, "next_url": self.next_url})
+        body = json.dumps({"items": self.items, "next_url": self.next_url, "next_id": self.next_id})
         return HttpResponse(
             url=url,  # type: ignore[arg-type]
             status=self.status,
@@ -215,6 +216,9 @@ def test_caught_up_only_when_feed_end_reached() -> None:
     more = NavFeedSource(
         FeedHttp([], next_url="/api/v1/feed/x"), repo, lambda: TOKEN, now=lambda: NOW, max_pages=1
     )
+    http = FeedHttp([], next_url="/api/v1/feed/x")
+    http.next_id = "more"
+    more = NavFeedSource(http, repo, lambda: TOKEN, now=lambda: NOW, max_pages=1)
     more.fetch_new()
     assert more.caught_up is False  # page cap hit, feed continues
     end = NavFeedSource(FeedHttp([]), repo, lambda: TOKEN, now=lambda: NOW)
