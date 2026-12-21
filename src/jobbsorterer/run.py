@@ -116,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
                 if not free:  # `make nav-sync` is running; it does the NAV work
                     return
                 refresh_nav_index(nav.feed, repo, cache)
+                if not nav.feed.caught_up:  # still walking the backlog: ads closed later in the
+                    return  # feed would waste detail requests, so details wait
                 nav.details.run(budget_s=nav.config.daily_detail_budget_s)
 
         chain = ResolverChain(

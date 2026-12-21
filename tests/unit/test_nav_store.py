@@ -208,3 +208,15 @@ def test_lock_is_exclusive(tmp_path: Path) -> None:
     path = tmp_path / "x.lock"
     with nav_lock(path) as first, nav_lock(path) as second:
         assert first is True and second is False
+
+
+def test_caught_up_only_when_feed_end_reached() -> None:
+    repo = SqliteRepository(":memory:")
+    more = NavFeedSource(
+        FeedHttp([], next_url="/api/v1/feed/x"), repo, lambda: TOKEN, now=lambda: NOW, max_pages=1
+    )
+    more.fetch_new()
+    assert more.caught_up is False  # page cap hit, feed continues
+    end = NavFeedSource(FeedHttp([]), repo, lambda: TOKEN, now=lambda: NOW)
+    end.fetch_new()
+    assert end.caught_up is True

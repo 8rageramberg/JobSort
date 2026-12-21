@@ -88,6 +88,7 @@ class NavFeedSource:
         self._lookback = timedelta(days=lookback_days)
         self._max_pages = max_pages
         self._now = now
+        self.caught_up = False  # True when the last fetch_new reached the end of the feed
 
     def fetch_new(self) -> SourceBatch:
         """Read up to ``max_pages`` pages from the saved cursor and save the new cursor.
@@ -107,19 +108,23 @@ class NavFeedSource:
             if etag:
                 extra["If-None-Match"] = etag
         batch = SourceBatch()
+        self.caught_up = False
         for _ in range(self._max_pages):
             page = self._read_page(url, extra)
             if page is None:  # 304: unchanged since the last run
+                self.caught_up = True
                 break
             self._collect(page, batch)
             next_url = page.get("next_url")
             if not isinstance(next_url, str) or not next_url:
+                self.caught_up = True
                 break
             url = next_url
             self._cursors.set_cursor(CURSOR_NAME, url)
             extra.pop("If-Modified-Since", None)
             extra.pop("If-None-Match", None)
             if page.get("next_id") is None:
+                self.caught_up = True
                 break  # end of feed: next_url is the page to poll next time
         return batch
 

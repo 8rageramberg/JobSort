@@ -28,8 +28,14 @@ def main() -> int:
         if not free:
             print("Another NAV sync is already running.")
             return 1
-        batch = refresh_nav_index(nav.feed, repo, cache)
-        print(f"index refreshed ({len(batch.inactive_ids)} inactive removed): {repo.nav_counts()}")
+        # Walk the whole feed first: ads that closed later in the feed are removed before any
+        # detail request, so no request is wasted on them.
+        while True:
+            batch = refresh_nav_index(nav.feed, repo, cache)
+            print(f"feed pass ({len(batch.inactive_ids)} inactive removed): {repo.nav_counts()}",
+                  flush=True)  # fmt: skip
+            if nav.feed.caught_up:
+                break
 
         def show(st: SyncStats) -> None:
             print(f"  fetched {st.fetched}, removed {st.removed}, failed {st.failed}, "
