@@ -80,9 +80,15 @@ def _parse(returncode: int, stdout: str, stderr: str) -> RunnerResult:
     try:
         data: dict[str, Any] = json.loads(stdout)
     except json.JSONDecodeError:
-        _raise_failure(f"{stdout}\n{stderr}", f"claude -p returned no JSON (exit {returncode})")
+        _raise_failure(
+            f"{stdout}\n{stderr}",
+            f"claude -p returned no JSON (exit {returncode}): {_reason(stdout, stderr)}",
+        )
     if data.get("is_error") or returncode != 0:
-        _raise_failure(str(data.get("result", "")) + stderr, f"claude -p error (exit {returncode})")
+        _raise_failure(
+            str(data.get("result", "")) + stderr,
+            f"claude -p error (exit {returncode}): {_reason(str(data.get('result', '')), stderr)}",
+        )
     usage: dict[str, Any] = data.get("usage") or {}
     models: dict[str, Any] = data.get("modelUsage") or {}
     return RunnerResult(
@@ -95,6 +101,12 @@ def _parse(returncode: int, stdout: str, stderr: str) -> RunnerResult:
         duration_ms=int(data.get("duration_ms", 0)),
         cost_usd_list=float(data.get("total_cost_usd", 0.0)),
     )
+
+
+def _reason(first: str, second: str) -> str:
+    """A short one-line cause for logs and alerts (the CLI's own error text, never the prompt)."""
+    text = " ".join((first.strip() or second.strip() or "no message").split())
+    return text[:160]
 
 
 def _raise_failure(detail: str, message: str) -> None:

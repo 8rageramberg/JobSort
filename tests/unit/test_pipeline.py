@@ -409,3 +409,49 @@ def test_network_wait_retries_then_gives_up() -> None:
         raise OSError("no dns")
 
     assert network_up(("a",), 10, lambda _s: None, down) is False
+
+
+class FlakyScorer(FakeScorer):
+    """Fails with ``error`` for the first ``failures`` calls, then scores normally."""
+
+    def __init__(self, failures: int, error: Exception) -> None:
+        super().__init__()
+        self.failures, self.flaky_error = failures, error
+
+    def score(self, items: Sequence[ScoringItem]) -> ScoringResult:
+        if self.calls < self.failures:
+            self.calls += 1
+            raise self.flaky_error
+        return super().score(items)
+
+
+def run_flaky(scorer: FakeScorer) -> tuple[FakeNotifier, FakeRepo, list[float]]:
+    sleeps: list[float] = []
+    n, repo = FakeNotifier(), FakeRepo()
+    DailyRun(
+        FakeSource(batch([ref(1)])), repo, FakeFilter(), scorer, [n], lambda: NOW,
+        sleep=sleeps.append,
+    ).run()  # fmt: skip
+    return n, repo, sleeps
+
+
+def test_scoring_failure_right_after_wake_is_retried_and_succeeds_without_alert() -> None:
+    n, repo, sleeps = run_flaky(FlakyScorer(2, ScoringError("claude -p error (exit 1): offline")))
+    assert not n.alerts and not n.reports[0].unscored
+    assert n.reports[0].items and repo.status == "ok"
+    assert len(sleeps) == 2 and all(s >= 60 for s in sleeps)  # real pauses between attempts
+
+
+def test_scoring_failure_that_persists_alerts_with_the_cause_after_three_attempts() -> None:
+    scorer = FlakyScorer(99, ScoringError("claude -p error (exit 1): offline"))
+    n, repo, sleeps = run_flaky(scorer)
+    assert scorer.calls == 3 and len(sleeps) == 2
+    assert "offline" in n.alerts[0].problems[0] and n.reports[0].unscored
+    assert repo.saved == {}  # nothing saved, so the next hourly run scores them
+
+
+def test_auth_and_limit_errors_are_not_retried() -> None:
+    for err in (ScoringAuthError("not logged in"), ScoringLimitError("limit")):
+        scorer = FlakyScorer(99, err)
+        _, _, sleeps = run_flaky(scorer)
+        assert scorer.calls == 1 and sleeps == []

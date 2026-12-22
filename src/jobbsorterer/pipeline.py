@@ -37,6 +37,7 @@ from jobbsorterer.domain.models import (
     ResolvedText,
     ScoredPosting,
     ScoringItem,
+    ScoringResult,
     SourceBatch,
 )
 from jobbsorterer.sources.finn_email import (
@@ -51,6 +52,8 @@ ALERTS_EXPECTED_AFTER = time(3, 0)  # FINN alerts arrive around 03:15-03:25 loca
 EARLIEST_RUN = time(4, 0)  # a run before this would only find yesterday's alerts
 FETCH_ATTEMPTS = 3
 FETCH_RETRY_WAIT_S = 30.0
+SCORE_ATTEMPTS = 3
+SCORE_RETRY_WAIT_S = 90.0  # the wifi is often not usable for a minute after the laptop wakes
 
 
 def skip_reason(now: datetime, last_success: datetime | None) -> str | None:
@@ -125,6 +128,23 @@ class DailyRun:
         self._sleep = sleep
         self._retry_wait = retry_wait_s
 
+    def _score_with_retries(self, items: Sequence[ScoringItem]) -> ScoringResult:
+        """Score; on a plain scoring failure (flaky network after wake) wait and try again.
+
+        Auth and limit errors are not retried: waiting does not fix them.
+        """
+        for attempt in range(SCORE_ATTEMPTS):
+            try:
+                return self._scorer.score(items)
+            except (ScoringAuthError, ScoringLimitError):
+                raise
+            except ScoringError as exc:
+                if attempt == SCORE_ATTEMPTS - 1:
+                    raise
+                log.warning("scoring attempt %d failed: %s", attempt + 1, exc)
+                self._sleep(SCORE_RETRY_WAIT_S)
+        raise AssertionError("unreachable")
+
     def run(self) -> RunOutcome:
         """Execute the run; failures become alerts, never a silent crash."""
         out = RunOutcome()
@@ -170,7 +190,7 @@ class DailyRun:
         assessments: dict[str, Assessment] = {}
         if kept:
             try:
-                result = self._scorer.score(
+                result = self._score_with_retries(
                     [self._item(r, texts.get(r.source_id or "")) for r in kept]
                 )
                 assessments = result.assessments

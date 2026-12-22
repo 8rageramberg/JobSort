@@ -271,3 +271,16 @@ def test_agreement_metrics() -> None:
     assert a.within_1 == 0.67 and a.binary_agreement == 1.0
     with pytest.raises(ValueError):
         agreement({"a": 1}, {"b": 1})
+
+
+def test_runner_failure_message_carries_a_short_cause_not_the_prompt() -> None:
+    from jobbsorterer.domain.interfaces import ScoringError
+    from jobbsorterer.scoring.runner import _parse
+
+    long_text = "Could not reach the API. " + "x" * 500
+    with pytest.raises(ScoringError) as exc:
+        _parse(1, json.dumps({"is_error": True, "result": long_text}), "")
+    assert "Could not reach the API" in str(exc.value) and len(str(exc.value)) < 250
+    with pytest.raises(ScoringError) as exc2:
+        _parse(1, "", "connection refused\nsecond line")
+    assert "connection refused second line" in str(exc2.value)
