@@ -15,7 +15,7 @@ from pathlib import Path
 from jobbsorterer.config import Settings
 from jobbsorterer.domain.interfaces import Notifier
 from jobbsorterer.filter.rules import RuleFilter, load_filter_config
-from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent, resolve_host
+from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent, can_connect
 from jobbsorterer.logging_setup import configure_logging
 from jobbsorterer.notify.digest_email import DigestEmailPublisher
 from jobbsorterer.notify.ntfy import NtfyNotifier
@@ -35,31 +35,38 @@ from jobbsorterer.storage.sqlite_repository import SqliteRepository
 PROMPT_VERSION = "v001"
 
 
-NETWORK_HOSTS = ("imap.gmail.com", "ntfy.sh")
+# What the run needs: the mailbox, Claude (for `claude -p`) and the push server.
+NETWORK_TARGETS = (("imap.gmail.com", 993), ("api.anthropic.com", 443), ("ntfy.sh", 443))
 
 
-def network_up(
-    hosts: tuple[str, ...] = NETWORK_HOSTS,
-    wait_s: float = 180.0,
+def network_ready(
+    targets: tuple[tuple[str, int], ...] = NETWORK_TARGETS,
+    wait_s: float = 600.0,
+    confirm_gap_s: float = 20.0,
     sleep: Callable[[float], None] = time.sleep,
-    resolve: Callable[[str], object] = resolve_host,
+    connect: Callable[[str, int], None] = can_connect,
 ) -> bool:
-    """Wait up to ``wait_s`` for DNS to work (e.g. right after opening the laptop).
+    """Wait (up to ``wait_s``) until every target accepts a connection twice in a row.
 
-    Returns False if the network never came up; the caller then exits quietly and the next
-    hourly trigger tries again, instead of failing the run and sending an alert.
+    Two checks ``confirm_gap_s`` apart, so a connection that comes up and drops again (new
+    wifi, captive portal, laptop just woke) does not start the run. False = still not stable;
+    the caller exits quietly and the next hourly trigger tries again.
     """
-    waited = 0.0
+    waited, good_in_row = 0.0, 0
     while True:
         try:
-            for host in hosts:
-                resolve(host)
-            return True
+            for host, port in targets:
+                connect(host, port)
+            good_in_row += 1
         except OSError:
-            if waited >= wait_s:
-                return False
-            sleep(5)
-            waited += 5
+            good_in_row = 0
+        if good_in_row >= 2:
+            return True
+        if waited >= wait_s:
+            return False
+        gap = confirm_gap_s if good_in_row else 10.0
+        sleep(gap)
+        waited += gap
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,8 +104,8 @@ def main(argv: list[str] | None = None) -> int:
         if not force and (why := skip_reason(datetime.now(OSLO), repo.last_success_at())):
             print(f"skipped: {why}")
             return 0
-        if not network_up():
-            print("skipped: no network yet, the next hourly trigger will retry")
+        if not network_ready():
+            print("skipped: network not stable yet, the next hourly trigger will retry")
             return 0
         scorer = ClaudeCodeScorer(
             ClaudeCliRunner(),

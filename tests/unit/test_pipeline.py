@@ -392,23 +392,42 @@ def test_resolver_is_not_used_when_there_is_nothing_new() -> None:
     assert resolving.prepared == 0
 
 
-def test_network_wait_retries_then_gives_up() -> None:
-    from jobbsorterer.run import network_up
+def test_network_must_be_up_twice_in_a_row_before_the_run_starts() -> None:
+    from jobbsorterer.run import network_ready
 
-    calls: list[str] = []
+    # up, down (wifi drops right after wake), up, up -> ready only after the last two
+    pattern = iter([True, False, True, True])
+    checks: list[str] = []
 
-    def flaky(host: str) -> None:
-        calls.append(host)
-        if len(calls) < 3:
-            raise OSError("no dns")
+    def connect(host: str, port: int) -> None:
+        checks.append(host)
+        if not next(pattern):
+            raise OSError("no route")
 
     sleeps: list[float] = []
-    assert network_up(("a",), 60, sleeps.append, flaky) is True and len(sleeps) == 2
+    assert network_ready((("a", 1),), 600, 20, sleeps.append, connect) is True
+    assert len(checks) == 4 and sleeps == [20, 10, 20]
 
-    def down(host: str) -> None:
-        raise OSError("no dns")
 
-    assert network_up(("a",), 10, lambda _s: None, down) is False
+def test_network_that_never_settles_gives_up_quietly() -> None:
+    from jobbsorterer.run import network_ready
+
+    def down(host: str, port: int) -> None:
+        raise OSError("no route")
+
+    sleeps: list[float] = []
+    assert network_ready((("a", 1),), 30, 20, sleeps.append, down) is False
+    assert sum(sleeps) >= 30  # it really waited before giving up
+
+
+def test_every_target_must_answer_not_just_one() -> None:
+    from jobbsorterer.run import network_ready
+
+    def only_mail(host: str, port: int) -> None:
+        if host != "mail":
+            raise OSError("no route")
+
+    assert network_ready((("mail", 1), ("claude", 2)), 20, 20, lambda _s: None, only_mail) is False
 
 
 class FlakyScorer(FakeScorer):

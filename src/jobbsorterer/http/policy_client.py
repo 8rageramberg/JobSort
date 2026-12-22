@@ -37,9 +37,13 @@ def build_user_agent(contact: str | None = None) -> str:
     return base + (f"; contact: {contact})" if contact else ")")
 
 
-def resolve_host(host: str) -> object:
-    """DNS lookup only (no request is sent); raises ``OSError`` while the network is down."""
-    return socket.getaddrinfo(host, 443)
+def can_connect(host: str, port: int, timeout_s: float = 5.0) -> None:
+    """Open and close a TCP connection (no request is sent); raises ``OSError`` if it fails.
+
+    Used to check the network is really up before the daily run. A DNS lookup alone is not
+    enough: right after the Mac wakes, DNS answers from its cache while there is no route.
+    """
+    socket.create_connection((host, port), timeout=timeout_s).close()
 
 
 class PolicyHttpClient:
