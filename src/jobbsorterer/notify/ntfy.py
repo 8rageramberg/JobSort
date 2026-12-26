@@ -59,7 +59,9 @@ class NtfyNotifier:
         else:
             title = f"{APP_NAME} · {n} strong match{'es' if n != 1 else ''}"
             priority = HIGH if any(score_of(i) >= HIGH_SCORE for i in strong) else DEFAULT
-        lines: list[str] = []
+        lines: list[str] = [f"⚠ {p}" for p in report.problems]  # one push carries everything
+        if report.problems:
+            priority = max(priority, DEFAULT)
         actions: list[dict[str, str]] = []
         for item in strong[:TOP_N]:
             lines.append(f"{score_of(item)}  {where(item)}")

@@ -48,8 +48,8 @@ from jobbsorterer.sources.finn_email import (
 
 log = logging.getLogger("jobbsorterer.pipeline")
 OSLO = ZoneInfo("Europe/Oslo")
-QUIET_DAY_AFTER = time(12, 0)  # no alert by noon: call it a quiet day, say so once
-ALERTS_EXPECTED_AFTER = time(3, 0)  # FINN alerts arrive around 03:15-03:25 local time
+LAST_CALL = time(21, 0)  # the last hourly trigger (21:30): passing problems are told from here
+LATEST_RUN = time(22, 0)  # later triggers (e.g. opening the laptop at night) do nothing
 EARLIEST_RUN = time(4, 0)  # a run before this would only find yesterday's alerts
 FETCH_ATTEMPTS = 3
 FETCH_RETRY_WAIT_S = 30.0
@@ -66,6 +66,8 @@ def skip_reason(now: datetime, last_success: datetime | None) -> str | None:
     local = now.astimezone(OSLO)
     if local.time() < EARLIEST_RUN:
         return "too early: the day's FINN alerts arrive around 03:15-03:25"
+    if local.time() >= LATEST_RUN:
+        return "too late today: tomorrow's run picks up anything missed"
     day_start = datetime.combine(local.date(), EARLIEST_RUN, tzinfo=OSLO)
     if last_success is not None and last_success.astimezone(OSLO) >= day_start:
         return "already ran successfully today"
@@ -102,6 +104,7 @@ class RunOutcome:
     problems: list[str] = field(default_factory=list)
     delivery_failures: int = 0
     delivered: int = 0
+    passing: list[str] = field(default_factory=list)  # problems a later trigger may not have
 
 
 class DailyRun:
@@ -154,9 +157,10 @@ class DailyRun:
         except Exception as exc:  # last resort: tell the user instead of dying with a traceback
             log.error("daily run crashed: %s", type(exc).__name__)
             out.problems.append(f"the daily run crashed ({type(exc).__name__}); see data/logs")
+            out.passing.append(out.problems[-1])
             out.status = "failed"
-            alert = HealthAlert(problems=list(out.problems))
-            self._send_alert(out, alert)
+            if not self._retry_silently(out):
+                self._send_alert(out, HealthAlert(problems=list(out.problems)))
             with contextlib.suppress(Exception):
                 self._repo.finish_run("failed", "; ".join(out.problems))
             return out
@@ -169,7 +173,6 @@ class DailyRun:
             self._finish(out, "failed")
             return out
         today = self._now().astimezone(OSLO)
-        alert_today = self._alert_since_three(batch, today)
         if not batch.search_reports:  # nothing in the whole lookback window: likely broken
             out.problems.append(
                 "no FINN alerts for 2 days: check that the FINN searches and email alerts "
@@ -183,15 +186,11 @@ class DailyRun:
         ]
         fresh = [r for r in batch.new if r.source_id and not self._repo.has_seen(r, None)]
         out.n_new = len(fresh)
-        if batch.search_reports and not alert_today and not fresh:
-            # FINN sends an alert only when something new matches: a quiet day, not a fault.
-            if today.time() < QUIET_DAY_AFTER:
-                self._finish(out, "waiting")  # not a success: the next trigger checks again
-                return out
-            warnings.append(
-                "No FINN alert today: FINN only emails when a search has new ads "
-                "(quiet day). Nothing to score."
-            )
+        if batch.search_reports and not fresh and not out.problems:
+            # No new jobs today (FINN emails only when a search has new ads): nothing to tell,
+            # no notification, and the day is done.
+            self._finish(out, "ok")
+            return out
         texts: dict[str, ResolvedText] = {}
         if self._resolver is not None and fresh:
             warnings += self._resolver.prepare()
@@ -222,6 +221,7 @@ class DailyRun:
             except ScoringError as exc:
                 unscored = True
                 out.problems.append(f"scoring failed: {exc}")
+                out.passing.append(out.problems[-1])
         for ref in kept:
             assessment = assessments.get(ref.source_id or "")
             text = texts.get(ref.source_id or "")
@@ -246,9 +246,11 @@ class DailyRun:
             n_dropped=len(dropped),
             unscored=unscored,
         )
-        if batch.search_reports:  # no heartbeat when nothing arrived at all
+        if self._retry_silently(out):
+            log.info("passing problem, retrying at the next trigger: %s", "; ".join(out.problems))
+        elif batch.search_reports:  # the one notification of the day; problems ride along
             self._deliver(out, lambda n: n.notify(report))
-        if out.problems:
+        elif out.problems:
             self._send_alert(out, HealthAlert(problems=out.problems))
         self._finish(out, "failed" if out.problems else "ok")
         return out
@@ -262,6 +264,7 @@ class DailyRun:
                 return self._source.fetch_new()
             except FinnConnectionError:
                 problem = "FINN mailbox unreachable: the connection dropped (network?)"
+                out.passing.append(problem)
                 if attempt < FETCH_ATTEMPTS:
                     self._sleep(self._retry_wait)  # e.g. Wi-Fi not up yet right after wake
                     continue
@@ -271,11 +274,20 @@ class DailyRun:
                 problem = f"FINN alerts unreadable, format may have changed: {exc}"
             except OSError as exc:
                 problem = f"FINN mailbox unreachable ({type(exc).__name__})"
+                out.passing.append(problem)
             break
         if problem:
             out.problems.append(problem)
-        self._send_alert(out, HealthAlert(problems=out.problems))
+        if not self._retry_silently(out):
+            self._send_alert(out, HealthAlert(problems=out.problems))
         return None
+
+    def _retry_silently(self, out: RunOutcome) -> bool:
+        """True if every problem may pass by itself (network, laptop just woke) and a later
+        trigger still comes today: then say nothing now; the run is not a success, so the
+        next hourly trigger tries again. From the last trigger on, the user is told."""
+        local = self._now().astimezone(OSLO).time()
+        return bool(out.problems) and set(out.problems) <= set(out.passing) and local < LAST_CALL
 
     def _send_alert(self, out: RunOutcome, alert: HealthAlert) -> None:
         """Alert, but not again for the same problem if an earlier run today already did."""
@@ -284,14 +296,6 @@ class DailyRun:
             log.info("alert suppressed: same problem already reported today")
             return
         self._deliver(out, lambda n: n.alert(alert))
-
-    @staticmethod
-    def _alert_since_three(batch: SourceBatch, today: datetime) -> bool:
-        threshold = datetime.combine(today.date(), ALERTS_EXPECTED_AFTER, tzinfo=OSLO)
-        return any(
-            r.sent_at is not None and r.sent_at.astimezone(OSLO) >= threshold
-            for r in batch.search_reports
-        )
 
     def _prefilter(
         self, fresh: list[PostingRef], texts: dict[str, ResolvedText]

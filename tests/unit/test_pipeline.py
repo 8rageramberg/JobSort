@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -27,6 +27,7 @@ from jobbsorterer.sources.finn_email import FinnConnectionError, FinnEmailError,
 
 NOW = datetime(2026, 12, 19, 7, 30, tzinfo=OSLO)
 ALERT_AT = datetime(2026, 12, 19, 3, 17, tzinfo=OSLO)
+LAST = datetime(2026, 12, 19, 21, 30, tzinfo=OSLO)  # the last hourly trigger
 
 
 def ref(n: int, title: str = "Data Engineer") -> PostingRef:
@@ -176,26 +177,20 @@ def yesterday() -> list[SearchReport]:
     return [SearchReport(search_name="X", listed=1, total=1, sent_at=ALERT_AT - timedelta(days=1))]
 
 
-def test_quiet_morning_waits_silently_and_is_not_a_success() -> None:
-    # FINN sends nothing on days without new ads; before noon we just check again next hour.
-    n, repo, scorer = run(batch([], yesterday()))
-    assert n.reports == [] and n.alerts == []
-    assert repo.status == "waiting" and scorer.calls == 0  # not "ok": later triggers retry
+def test_no_new_jobs_sends_nothing_and_ends_the_day() -> None:
+    # Quiet day (no FINN alert today) or only already-seen ads: no notification at all.
+    for source in (batch([], yesterday()), batch([], None)):
+        n, repo, scorer = run(source)
+        assert n.reports == [] and n.alerts == [] and scorer.calls == 0
+        assert repo.status == "ok"  # a success: the remaining triggers today skip
 
 
-def test_alert_at_two_fifty_nine_does_not_count_as_today() -> None:
-    early = [SearchReport(search_name="X", listed=1, total=1,
-                          sent_at=datetime(2026, 12, 19, 2, 59, tzinfo=OSLO))]  # fmt: skip
-    n, repo, _ = run(batch([], early))
-    assert repo.status == "waiting" and not n.reports
-
-
-def test_quiet_day_after_noon_sends_one_calm_note_and_ends_the_day() -> None:
-    noon = datetime(2026, 12, 19, 12, 30, tzinfo=OSLO)
-    n, repo, _ = run(batch([], yesterday()), now=noon)
-    assert repo.status == "ok"  # success, so the remaining hourly triggers skip
-    assert n.alerts == [] and len(n.reports) == 1
-    assert any("quiet day" in w for w in n.reports[0].warnings)
+def test_already_seen_postings_count_as_no_new_jobs() -> None:
+    repo = FakeRepo()
+    repo.seen = {ref(1).title}  # yesterday's run already handled this ad
+    n, _, scorer = run(batch([ref(1)]), repo=repo)
+    assert n.reports == [] and n.alerts == [] and scorer.calls == 0
+    assert repo.status == "ok"
 
 
 def test_no_alert_in_the_whole_window_is_a_real_problem() -> None:
@@ -209,12 +204,6 @@ def test_leftover_postings_on_a_quiet_day_are_still_scored() -> None:
     assert scorer.calls == 1 and repo.status == "ok" and not n.alerts
 
 
-def test_alert_time_is_compared_in_oslo_time() -> None:
-    utc = datetime(2026, 12, 19, 2, 17, tzinfo=UTC)  # 03:17 in Oslo (winter)
-    n, _, _ = run(batch([ref(1)], [SearchReport(search_name="X", listed=1, total=1, sent_at=utc)]))
-    assert not n.alerts
-
-
 def test_zero_alerts_sends_alert_and_no_heartbeat() -> None:
     n, _, scorer = run(batch([], []))
     assert n.alerts and not n.reports and scorer.calls == 0
@@ -225,26 +214,29 @@ def test_zero_alerts_sends_alert_and_no_heartbeat() -> None:
     [
         (FinnLoginError("x"), "IMAP login failed"),
         (FinnEmailError("parse rate"), "unreadable"),
-        (OSError("net"), "unreachable"),
     ],
 )
-def test_fetch_failures_send_alert_without_postings(error: Exception, text: str) -> None:
+def test_problems_that_do_not_pass_by_themselves_alert_at_once(error: Exception, text: str) -> None:
     n, repo, scorer = run(error)
     assert text in n.alerts[0].problems[0]
     assert not n.reports and scorer.calls == 0
     assert repo.status == "failed"
 
 
-def test_claude_not_logged_in_sends_alert_and_unscored_report() -> None:
+def test_claude_not_logged_in_is_told_once_in_the_report() -> None:
     n, repo, _ = run(batch([ref(1)]), FakeScorer(error=ScoringAuthError("not logged in")))
-    assert "not logged in" in n.alerts[0].problems[0]
-    assert n.reports[0].unscored
+    assert len(n.reports) == 1 and n.alerts == []  # one notification, the problem rides along
+    assert n.reports[0].unscored and "not logged in" in n.reports[0].problems[0]
     assert repo.saved == {}  # nothing saved, so a later run can still score it
 
 
-def test_other_scoring_error_sends_alert() -> None:
-    n, _, _ = run(batch([ref(1)]), FakeScorer(error=ScoringError("bad json")))
-    assert "scoring failed" in n.alerts[0].problems[0]
+def test_scoring_error_is_retried_silently_until_the_last_trigger() -> None:
+    n, repo, _ = run(batch([ref(1)]), FakeScorer(error=ScoringError("bad json")))
+    assert n.reports == [] and n.alerts == [] and repo.status == "failed"
+    assert repo.saved == {}
+    n2, _, _ = run(batch([ref(1)]), FakeScorer(error=ScoringError("bad json")), now=LAST)
+    assert len(n2.reports) == 1 and n2.alerts == []
+    assert "scoring failed" in n2.reports[0].problems[0] and n2.reports[0].unscored
 
 
 def test_limit_hit_is_a_warning_not_an_alert() -> None:
@@ -263,12 +255,6 @@ def test_one_failing_notifier_does_not_stop_the_other() -> None:
     bad, good = FakeNotifier(fail=True), FakeNotifier()
     run(batch([ref(1)]), notifiers=[bad, good])
     assert len(good.reports) == 1
-
-
-def test_no_postings_but_alert_arrived_sends_zero_heartbeat() -> None:
-    n, _, scorer = run(batch([]))
-    assert scorer.calls == 0
-    assert n.reports[0].items == []
 
 
 def test_truncation_warnings_only_for_alerts_processed_in_this_run() -> None:
@@ -298,11 +284,15 @@ def test_connection_drop_is_retried_and_then_succeeds() -> None:
     assert len(n.reports) == 1 and not n.alerts
 
 
-def test_connection_drop_after_all_retries_alerts_once() -> None:
-    n, repo, _ = run(FinnConnectionError("x"))
-    assert repo.fetch_calls == 3
-    assert "connection dropped" in n.alerts[0].problems[0]
-    assert repo.status == "failed"
+@pytest.mark.parametrize("error", [FinnConnectionError("x"), OSError("net")])
+def test_network_trouble_is_retried_silently_then_told_at_the_last_trigger(
+    error: Exception,
+) -> None:
+    n, repo, _ = run(error)
+    assert repo.fetch_calls in (1, 3) and n.alerts == [] and n.reports == []
+    assert repo.status == "failed"  # not a success: the next hourly trigger tries again
+    n2, _, _ = run(error, now=LAST)
+    assert "unreachable" in n2.alerts[0].problems[0]
 
 
 def test_login_failure_is_not_retried() -> None:
@@ -317,16 +307,22 @@ def test_same_problem_is_not_alerted_twice_in_a_day() -> None:
     assert n.alerts == []  # an earlier run today already told the user
 
 
-def test_an_unexpected_crash_becomes_an_alert_not_a_traceback() -> None:
+def test_an_unexpected_crash_is_retried_then_told_not_a_traceback() -> None:
     class Boom(FakeFilter):
         def decide(self, ref: PostingRef, posting: CleanPosting) -> FilterDecision:
             raise ValueError("boom")
 
-    n, repo = FakeNotifier(), FakeRepo()
-    out = DailyRun(FakeSource(batch([ref(1)])), repo, Boom(), FakeScorer(), [n], lambda: NOW).run()
-    assert out.status == "failed"
-    assert "crashed (ValueError)" in n.alerts[0].problems[0]
-    assert repo.status == "failed"
+    for now, told in ((NOW, False), (LAST, True)):
+        n, repo = FakeNotifier(), FakeRepo()
+
+        def clock(now: datetime = now) -> datetime:
+            return now
+
+        out = DailyRun(FakeSource(batch([ref(1)])), repo, Boom(), FakeScorer(), [n], clock).run()
+        assert out.status == "failed" and repo.status == "failed"
+        assert bool(n.alerts) is told
+        if told:
+            assert "crashed (ValueError)" in n.alerts[0].problems[0]
 
 
 def test_skip_reason_too_early_and_already_done() -> None:
@@ -338,6 +334,12 @@ def test_skip_reason_too_early_and_already_done() -> None:
     assert skip_reason(at(13), at(7, 31)) is not None  # already succeeded this morning
     assert skip_reason(at(13), at(2, 0) - timedelta(days=1)) is None  # only yesterday's success
     assert skip_reason(at(13), at(3, 59)) is None  # a success before 04:00 does not count
+
+
+def test_no_run_late_at_night_even_if_today_has_not_run() -> None:
+    # Opening the laptop at 23:16 must not send a notification; tomorrow's run catches up.
+    assert skip_reason(datetime(2026, 12, 26, 23, 16, tzinfo=OSLO), None) is not None
+    assert skip_reason(datetime(2026, 12, 26, 21, 59, tzinfo=OSLO), None) is None
 
 
 # -- step 9a: resolver wiring ------------------------------------------------------------------
@@ -468,11 +470,13 @@ class FlakyScorer(FakeScorer):
         return super().score(items)
 
 
-def run_flaky(scorer: FakeScorer) -> tuple[FakeNotifier, FakeRepo, list[float]]:
+def run_flaky(
+    scorer: FakeScorer, now: datetime = NOW
+) -> tuple[FakeNotifier, FakeRepo, list[float]]:
     sleeps: list[float] = []
     n, repo = FakeNotifier(), FakeRepo()
     DailyRun(
-        FakeSource(batch([ref(1)])), repo, FakeFilter(), scorer, [n], lambda: NOW,
+        FakeSource(batch([ref(1)])), repo, FakeFilter(), scorer, [n], lambda: now,
         sleep=sleeps.append,
     ).run()  # fmt: skip
     return n, repo, sleeps
@@ -485,11 +489,11 @@ def test_scoring_failure_right_after_wake_is_retried_and_succeeds_without_alert(
     assert len(sleeps) == 2 and all(s >= 60 for s in sleeps)  # real pauses between attempts
 
 
-def test_scoring_failure_that_persists_alerts_with_the_cause_after_three_attempts() -> None:
+def test_scoring_failure_that_persists_is_told_with_the_cause_at_the_last_trigger() -> None:
     scorer = FlakyScorer(99, ScoringError("claude -p error (exit 1): offline"))
-    n, repo, sleeps = run_flaky(scorer)
+    n, repo, sleeps = run_flaky(scorer, now=LAST)
     assert scorer.calls == 3 and len(sleeps) == 2
-    assert "offline" in n.alerts[0].problems[0] and n.reports[0].unscored
+    assert n.alerts == [] and "offline" in n.reports[0].problems[0] and n.reports[0].unscored
     assert repo.saved == {}  # nothing saved, so the next hourly run scores them
 
 
