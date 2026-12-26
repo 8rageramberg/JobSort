@@ -48,6 +48,7 @@ from jobbsorterer.sources.finn_email import (
 
 log = logging.getLogger("jobbsorterer.pipeline")
 OSLO = ZoneInfo("Europe/Oslo")
+QUIET_DAY_AFTER = time(12, 0)  # no alert by noon: call it a quiet day, say so once
 ALERTS_EXPECTED_AFTER = time(3, 0)  # FINN alerts arrive around 03:15-03:25 local time
 EARLIEST_RUN = time(4, 0)  # a run before this would only find yesterday's alerts
 FETCH_ATTEMPTS = 3
@@ -168,8 +169,12 @@ class DailyRun:
             self._finish(out, "failed")
             return out
         today = self._now().astimezone(OSLO)
-        if not self._alert_since_three(batch, today):
-            out.problems.append("no FINN alerts today (none received since 03:00)")
+        alert_today = self._alert_since_three(batch, today)
+        if not batch.search_reports:  # nothing in the whole lookback window: likely broken
+            out.problems.append(
+                "no FINN alerts for 2 days: check that the FINN searches and email alerts "
+                "still exist (normal only on quiet holidays)"
+            )
         # Truncation only for alerts first processed in this run (not ones an earlier run saw).
         warnings = [
             w
@@ -178,6 +183,15 @@ class DailyRun:
         ]
         fresh = [r for r in batch.new if r.source_id and not self._repo.has_seen(r, None)]
         out.n_new = len(fresh)
+        if batch.search_reports and not alert_today and not fresh:
+            # FINN sends an alert only when something new matches: a quiet day, not a fault.
+            if today.time() < QUIET_DAY_AFTER:
+                self._finish(out, "waiting")  # not a success: the next trigger checks again
+                return out
+            warnings.append(
+                "No FINN alert today: FINN only emails when a search has new ads "
+                "(quiet day). Nothing to score."
+            )
         texts: dict[str, ResolvedText] = {}
         if self._resolver is not None and fresh:
             warnings += self._resolver.prepare()

@@ -172,17 +172,41 @@ def test_truncation_warning_in_report() -> None:
     assert not n.alerts  # a warning, not a health failure
 
 
-def test_no_alert_since_three_sends_alert() -> None:
-    old = [SearchReport(search_name="X", listed=1, total=1, sent_at=ALERT_AT - timedelta(days=1))]
-    n, _, _ = run(batch([ref(1)], old))
-    assert "no FINN alerts today" in n.alerts[0].problems[0]
+def yesterday() -> list[SearchReport]:
+    return [SearchReport(search_name="X", listed=1, total=1, sent_at=ALERT_AT - timedelta(days=1))]
 
 
-def test_alert_at_two_fifty_nine_does_not_count() -> None:
+def test_quiet_morning_waits_silently_and_is_not_a_success() -> None:
+    # FINN sends nothing on days without new ads; before noon we just check again next hour.
+    n, repo, scorer = run(batch([], yesterday()))
+    assert n.reports == [] and n.alerts == []
+    assert repo.status == "waiting" and scorer.calls == 0  # not "ok": later triggers retry
+
+
+def test_alert_at_two_fifty_nine_does_not_count_as_today() -> None:
     early = [SearchReport(search_name="X", listed=1, total=1,
                           sent_at=datetime(2026, 12, 19, 2, 59, tzinfo=OSLO))]  # fmt: skip
-    n, _, _ = run(batch([], early))
-    assert n.alerts
+    n, repo, _ = run(batch([], early))
+    assert repo.status == "waiting" and not n.reports
+
+
+def test_quiet_day_after_noon_sends_one_calm_note_and_ends_the_day() -> None:
+    noon = datetime(2026, 12, 19, 12, 30, tzinfo=OSLO)
+    n, repo, _ = run(batch([], yesterday()), now=noon)
+    assert repo.status == "ok"  # success, so the remaining hourly triggers skip
+    assert n.alerts == [] and len(n.reports) == 1
+    assert any("quiet day" in w for w in n.reports[0].warnings)
+
+
+def test_no_alert_in_the_whole_window_is_a_real_problem() -> None:
+    n, repo, _ = run(batch([], []))
+    assert "no FINN alerts for 2 days" in n.alerts[0].problems[0]
+    assert repo.status == "failed"
+
+
+def test_leftover_postings_on_a_quiet_day_are_still_scored() -> None:
+    n, repo, scorer = run(batch([ref(1)], yesterday()))
+    assert scorer.calls == 1 and repo.status == "ok" and not n.alerts
 
 
 def test_alert_time_is_compared_in_oslo_time() -> None:
