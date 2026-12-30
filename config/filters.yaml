@@ -70,6 +70,91 @@ allowed_locations:
   - vestby
   - ås
   - akershus
+  # Place names FINN uses inside these municipalities (FINN gives places, not municipalities).
+  # Bærum
+  - fornebu
+  - lysaker
+  - sandvika
+  - stabekk
+  - bekkestua
+  - høvik
+  - rud
+  - bærums verk
+  - kolsås
+  - gjettum
+  - eiksmarka
+  - jar
+  - østerås
+  - blommenholm
+  - snarøya
+  # Asker
+  - billingstad
+  - hvalstad
+  - vollen
+  - heggedal
+  - nesbru
+  - slemmestad
+  - røyken
+  - hurum
+  - spikkestad
+  - sætre
+  - tofte
+  - dikemark
+  - vettre
+  # Lillestrøm
+  - kjeller
+  - skedsmokorset
+  - strømmen
+  - fetsund
+  - sørumsand
+  - frogner
+  - sørum
+  - leirsund
+  - blaker
+  # Lørenskog/Rælingen
+  - fjellhamar
+  - fjerdingby
+  - løvenstad
+  # Nordre Follo
+  - langhus
+  - kolbotn
+  - sofiemyr
+  - myrvoll
+  - tårnåsen
+  - siggerud
+  - kråkstad
+  - greverud
+  # Ås/Frogn/Vestby
+  - vinterbro
+  - nordby
+  - drøbak
+  - son
+  - hølen
+  - pepperstad
+  # Nesodden
+  - fagerstrand
+  - nesoddtangen
+  - bjørnemyr
+  # Ullensaker/Nannestad/Eidsvoll
+  - jessheim
+  - gardermoen
+  - kløfta
+  - nordkisa
+  - algarheim
+  - maura
+  - råholt
+  - eidsvoll verk
+  # Nittedal/Gjerdrum/Enebakk
+  - hagan
+  - rotnes
+  - slattum
+  - flateby
+  - ytre enebakk
+  # Aurskog-Høland/Nes
+  - bjørkelangen
+  - aurskog
+  - løken
+  - årnes
 remote_words:
   - remote
   - hjemmekontor

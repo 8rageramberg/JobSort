@@ -91,6 +91,13 @@ CASES = [
     ),
     ("outside area", {"location": "Bergen"}, (False, "location")),
     ("oslo area bærum", {"location": "Bærum"}, (True, "pass")),
+    # FINN gives place names, not municipalities (real drops found 2026-12-30)
+    ("place in bærum", {"location": "Fornebu"}, (True, "pass")),
+    ("place in bærum 2", {"location": "Lysaker"}, (True, "pass")),
+    ("place in lillestrøm", {"location": "Skedsmokorset"}, (True, "pass")),
+    ("place in frogn", {"location": "Drøbak"}, (True, "pass")),
+    ("place in asker (old røyken)", {"location": "Røyken"}, (True, "pass")),
+    ("outside akershus stays out", {"location": "Drammen"}, (False, "location")),
     ("multi location one in area", {"location": "Bergen, Oslo"}, (True, "pass")),
     ("remote passes anywhere", {"location": "Trondheim (remote)"}, (True, "pass")),
     ("unknown location passes", {"location": None}, (True, "pass")),
