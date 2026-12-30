@@ -18,6 +18,7 @@ from jobbsorterer.domain.models import (
     FilterDecision,
     HealthAlert,
     HttpResponse,
+    MailFindings,
     PostingRef,
     ResolutionResult,
     ResolvedPosting,
@@ -183,4 +184,20 @@ class FeedbackStore(Protocol):
 
     def list_since(self, days: int) -> Sequence[Feedback]:
         """Votes from the last ``days`` days."""
+        ...
+
+
+class MailChecker(Protocol):
+    """Finds mail in the job inbox the user should read today (ADR-0008).
+
+    Errors: ``find`` may raise ``OSError``-like errors when the mailbox cannot be read; the
+    daily run turns them into a warning. Nothing from a mail may be stored.
+    """
+
+    def find(self) -> MailFindings:
+        """Look at recent unseen mail; returns notes plus the keys that were looked at."""
+        ...
+
+    def mark_seen(self, findings: MailFindings) -> None:
+        """Remember the looked-at mails so they are not reported again."""
         ...

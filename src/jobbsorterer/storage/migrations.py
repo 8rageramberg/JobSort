@@ -96,6 +96,13 @@ MIGRATIONS: tuple[str, ...] = (
     ALTER TABLE nav_ads ADD COLUMN details_at TEXT;
     CREATE INDEX idx_nav_ads_state ON nav_ads (details_state);
     """,
+    # 6: mail watch (ADR-0008): only a SHA-256 of each Message-ID, never any mail content
+    """
+    CREATE TABLE mail_seen (
+        key TEXT PRIMARY KEY,
+        seen_at TEXT NOT NULL
+    );
+    """,
 )
 
 

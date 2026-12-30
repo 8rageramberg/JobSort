@@ -13,14 +13,17 @@ from datetime import datetime
 from pathlib import Path
 
 from jobbsorterer.config import Settings
-from jobbsorterer.domain.interfaces import Notifier
+from jobbsorterer.domain.interfaces import Notifier, Source
 from jobbsorterer.filter.rules import RuleFilter, load_filter_config
 from jobbsorterer.http.policy_client import PolicyHttpClient, build_user_agent, can_connect
 from jobbsorterer.logging_setup import configure_logging
+from jobbsorterer.mail.service import ImportantMail
+from jobbsorterer.mail.triage import MailTriage
+from jobbsorterer.mail.watch import MailWatch, load_mail_config, own_addresses
 from jobbsorterer.notify.digest_email import DigestEmailPublisher
 from jobbsorterer.notify.ntfy import NtfyNotifier
 from jobbsorterer.notify.smtp_mailer import SmtpMailer
-from jobbsorterer.pipeline import OSLO, DailyRun, skip_reason
+from jobbsorterer.pipeline import OSLO, DailyRun, RunRepository, skip_reason
 from jobbsorterer.resolve.chain import ResolverChain, refresh_nav_index
 from jobbsorterer.resolve.matching import Candidate
 from jobbsorterer.resolve.nav_detail import NavDetailResolver
@@ -69,8 +72,18 @@ def network_ready(
         waited += gap
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run once. ``--force`` skips the "too early / already done today" guard."""
+def main(
+    argv: list[str] | None = None,
+    *,
+    make_source: Callable[[SqliteRepository], Source] | None = None,
+    wrap_repo: Callable[[SqliteRepository], RunRepository] | None = None,
+    push: bool = True,
+) -> int:
+    """Run once. ``--force`` skips the "too early / already done today" guard.
+
+    ``make_source``/``wrap_repo``/``push`` exist for one-off maintenance scripts (e.g.
+    ``scripts/rescore_dropped.py``); the scheduled job uses the defaults.
+    """
     force = "--force" in (sys.argv[1:] if argv is None else argv)
     s = Settings()
     configure_logging(s.log_level)
@@ -86,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     if s.digest_to:
         mailer = SmtpMailer(user, password, s.digest_to)
         notifiers.append(DigestEmailPublisher(mailer, s.ntfy_min_score))
-    if s.ntfy_topic:
+    if s.ntfy_topic and push:
         notifiers.append(
             NtfyNotifier(
                 http,
@@ -141,13 +154,25 @@ def main(argv: list[str] | None = None) -> int:
             prepare_steps=[nav_prepare],
         )
         today = datetime.now(OSLO).date()
+        mail = None
+        mail_cfg_path = Path("config/mail_watch.yaml")
+        if mail_cfg_path.exists() and (mail_cfg := load_mail_config(mail_cfg_path)).enabled:
+            watch = MailWatch(user, password, mail_cfg, repo, own_addresses(user, s.digest_to))
+            triage = (
+                MailTriage(ClaudeCliRunner(), repo.log_llm_call)
+                if mail_cfg.triage_with_claude
+                else None
+            )
+            mail = ImportantMail(watch, triage, repo)
+        source = make_source(repo) if make_source else None
         outcome = DailyRun(
-            FinnEmailSource(user, password, since_days=s.finn_lookback_days),
-            repo,
+            source or FinnEmailSource(user, password, since_days=s.finn_lookback_days),
+            wrap_repo(repo) if wrap_repo else repo,
             RuleFilter(load_filter_config(Path("config/filters.yaml")), today),
             scorer,
             notifiers,
             resolver=chain,
+            mail=mail,
         ).run()
     finally:
         repo.close()

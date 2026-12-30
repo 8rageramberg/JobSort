@@ -159,6 +159,23 @@ class ScoredPosting(_Model):
     ad_url: str | None = None  # where the full ad was found (never finn.no); shown as a link
 
 
+class MailNote(_Model):
+    """A mail in the job inbox worth reading: who, what, why. Never any of its text (ADR-0008)."""
+
+    key: str = Field(min_length=1)  # SHA-256 of the Message-ID
+    sender: str
+    subject: str
+    why: str
+
+
+class MailFindings(_Model):
+    """Result of one inbox check: what to tell, and which mails were looked at."""
+
+    notes: list[MailNote] = Field(default_factory=list)
+    checked: list[str] = Field(default_factory=list)  # keys to mark as seen after delivery
+    warning: str | None = None  # e.g. the Claude check failed; rule hits are still in notes
+
+
 class DailyReport(_Model):
     """Everything a notifier may show for one daily run: derived data only, no posting text."""
 
@@ -168,6 +185,7 @@ class DailyReport(_Model):
     problems: list[str] = Field(default_factory=list)  # health problems; shown in the digest
     n_dropped: int = 0  # new postings removed by the pre-filter
     unscored: bool = False  # True when scoring failed or hit the limit
+    mail: list[MailNote] = Field(default_factory=list)  # job-inbox mail worth reading
 
 
 class HealthAlert(_Model):
@@ -255,6 +273,8 @@ PostingId = Annotated[str, Field(min_length=1)]
 
 ALL_MODELS: tuple[type[BaseModel], ...] = (
     PostingRef,
+    MailNote,
+    MailFindings,
     ResolvedPosting,
     CleanPosting,
     Assessment,

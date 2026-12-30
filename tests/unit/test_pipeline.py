@@ -14,6 +14,8 @@ from jobbsorterer.domain.models import (
     DailyReport,
     FilterDecision,
     HealthAlert,
+    MailFindings,
+    MailNote,
     PostingRef,
     ResolvedPosting,
     ResolvedText,
@@ -502,3 +504,68 @@ def test_auth_and_limit_errors_are_not_retried() -> None:
         scorer = FlakyScorer(99, err)
         _, _, sleeps = run_flaky(scorer)
         assert scorer.calls == 1 and sleeps == []
+
+
+# -- job-inbox watch (ADR-0008) -----------------------------------------------------------------
+
+
+class FakeMail:
+    def __init__(self, notes: int = 1, error: Exception | None = None) -> None:
+        self.findings = MailFindings(
+            notes=[
+                MailNote(key=f"k{i}", sender="S", subject="Subj", why="w") for i in range(notes)
+            ],
+            checked=["k0", "k-other"],
+        )
+        self.error = error
+        self.marked: list[list[str]] = []
+
+    def find(self) -> MailFindings:
+        if self.error:
+            raise self.error
+        return self.findings
+
+    def mark_seen(self, findings: MailFindings) -> None:
+        self.marked.append(findings.checked)
+
+
+def run_mail(
+    source: SourceBatch | Exception, mail: FakeMail, scorer: FakeScorer | None = None,
+    now: datetime = NOW,
+) -> tuple[FakeNotifier, FakeRepo]:  # fmt: skip
+    n, repo = FakeNotifier(), FakeRepo()
+    DailyRun(FakeSource(source), repo, FakeFilter(), scorer or FakeScorer(), [n], lambda: now,
+             sleep=lambda _s: None, mail=mail).run()  # fmt: skip
+    return n, repo
+
+
+def test_important_mail_alone_is_worth_the_one_notification() -> None:
+    mail = FakeMail(notes=1)
+    n, repo = run_mail(batch([], yesterday()), mail)  # quiet FINN day
+    assert len(n.reports) == 1 and n.reports[0].mail[0].subject == "Subj"
+    assert repo.status == "ok" and mail.marked == [["k0", "k-other"]]  # told once
+
+
+def test_mail_rides_along_with_the_job_report() -> None:
+    mail = FakeMail(notes=2)
+    n, _ = run_mail(batch([ref(1)]), mail)
+    assert len(n.reports) == 1 and len(n.reports[0].mail) == 2 and n.reports[0].items
+
+
+def test_quiet_day_and_no_important_mail_sends_nothing_but_marks_mail_seen() -> None:
+    mail = FakeMail(notes=0)
+    n, repo = run_mail(batch([], yesterday()), mail)
+    assert n.reports == [] and repo.status == "ok" and mail.marked == [["k0", "k-other"]]
+
+
+def test_mail_is_not_marked_seen_when_the_run_retries_silently() -> None:
+    mail = FakeMail(notes=1)
+    n, repo = run_mail(batch([ref(1)]), mail, FakeScorer(error=ScoringError("offline")))
+    assert n.reports == [] and repo.status == "failed"
+    assert mail.marked == []  # the next trigger tells it
+
+
+def test_inbox_check_failure_is_a_warning_never_a_failed_run() -> None:
+    n, repo = run_mail(batch([ref(1)]), FakeMail(error=OSError("imap down")))
+    assert repo.status == "ok" and not n.alerts
+    assert any("Could not check the job inbox" in w for w in n.reports[0].warnings)

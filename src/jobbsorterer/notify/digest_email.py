@@ -81,6 +81,9 @@ class DigestEmailPublisher:
             headline = f"{len(strong)} strong match{'es' if len(strong) != 1 else ''}"
         else:
             headline = "no strong matches today"
+        if report.mail:
+            n = len(report.mail)
+            headline += f" · {n} mail{'s' if n != 1 else ''} to read"
         subject = f"{APP_NAME} {report.run_date}: {headline}"
         warnings = [*report.problems, *report.warnings]
         if report.unscored:
@@ -102,6 +105,15 @@ class DigestEmailPublisher:
             html.append(
                 "<ul>" + "".join(f"<li>⚠ {escape(w.lstrip('⚠ '))}</li>" for w in warnings) + "</ul>"
             )
+        if report.mail:
+            text += [f"JOB INBOX: WORTH READING ({len(report.mail)})", ""]
+            text += [f"- {m.sender}: {m.subject} ({m.why})" for m in report.mail] + [""]
+            html.append(f"<h3>Job inbox: worth reading ({len(report.mail)})</h3><ul>")
+            html += [
+                f"<li><b>{escape(m.sender)}</b>: {escape(m.subject)} <i>({escape(m.why)})</i></li>"
+                for m in report.mail
+            ]
+            html.append("</ul>")
         for name, items in sections:
             if not items:
                 continue

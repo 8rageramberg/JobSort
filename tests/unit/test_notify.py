@@ -320,3 +320,25 @@ def test_title_only_marker_only_when_the_report_mixes_both() -> None:
 def test_digest_note_unchanged_when_no_ad_text_was_found() -> None:
     _, text, _ = digest(report())
     assert text.rstrip().endswith("until the full posting text is available (step 9).")
+
+
+def test_mail_notes_in_push_are_a_count_only_and_in_digest_in_full() -> None:
+    from jobbsorterer.domain.models import MailNote
+    from jobbsorterer.notify.digest_email import DigestEmailPublisher
+
+    note = MailNote(
+        key="k", sender="Team arbeidsplassen", subject="Ditt nye token", why="sender on your list"
+    )
+    report = DailyReport(run_date=date(2026, 12, 30), mail=[note])
+    push = NtfyNotifier(None, SecretStr(TOPIC)).render(report)  # type: ignore[arg-type]
+    assert push["title"] == "Jobbradar · 1 mail to read"
+    assert "1 mail in your job inbox worth reading" in push["message"]
+    assert "arbeidsplassen" not in json.dumps(push) and "token" not in json.dumps(push)
+
+    class Mailer:
+        recipient = "me@example.invalid"
+
+    subject, text, html = DigestEmailPublisher(Mailer()).render(report)  # type: ignore[arg-type]
+    assert "1 mail to read" in subject
+    assert "Team arbeidsplassen: Ditt nye token (sender on your list)" in text
+    assert "Ditt nye token" in html

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Job-inbox watch (ADR-0008): the daily push/digest says when other mail in the job inbox is worth reading (replies to mail you sent, listed senders, subject words, then one small Claude check). Only a hash of each Message-ID is stored.
+- `scripts/rescore_dropped.py`: one-off re-check of postings the old location filter dropped (2026-12-30: 72 checked, 33 scored, digest email only).
 - Location filter: FINN gives place names (Fornebu, Lysaker, Sandvika, Kjeller, Drøbak ...), not municipalities; about 40 Oslo/Akershus ads had been dropped as "outside the area". Place names of all Akershus municipalities added.
 - One notification a day at most. No new jobs (quiet day or only already-seen ads): no notification, day done. Network/laptop problems and crashes: retried silently by the next hourly trigger, told from the last trigger (21:00) on. Problems that do not pass (IMAP login, FINN format, Claude logged out, no FINN alert for 2 days) are told at once; problems ride in the daily push/digest instead of a separate alert. No runs from 22:00 (laptop opened at night). Tests for the old rules (immediate alerts, 0-new heartbeat, 03:00 alert check, noon quiet note) rewritten or removed; the 03:00 check itself is gone.
 - Daily run waits for a stable connection (TCP to Gmail, Claude, ntfy, twice in a row) and retries scoring after a pause.

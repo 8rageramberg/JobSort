@@ -1,6 +1,6 @@
 # ADR-0004: FINN alerts read over IMAP with an app password
 
-Status: Accepted (2026-12-19)
+Status: Accepted (2026-12-19), amended by ADR-0008 (the mailbox is also read for important other mail)
 
 ## Context
 FINN is used only through its email alert (ADR-0001). PLAN.md step 7 names the Gmail API (read-only) as primary and IMAP with an app password as plan B. The Gmail API needs a Google Cloud project and OAuth consent; the user chose IMAP.

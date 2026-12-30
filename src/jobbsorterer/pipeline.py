@@ -19,6 +19,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from jobbsorterer.domain.interfaces import (
+    MailChecker,
     Notifier,
     PolicyViolation,
     PreFilter,
@@ -33,6 +34,7 @@ from jobbsorterer.domain.models import (
     CleanPosting,
     DailyReport,
     HealthAlert,
+    MailFindings,
     PostingRef,
     ResolvedText,
     ScoredPosting,
@@ -121,7 +123,9 @@ class DailyRun:
         sleep: Callable[[float], None] = time_module.sleep,
         retry_wait_s: float = FETCH_RETRY_WAIT_S,
         resolver: Resolving | None = None,
+        mail: MailChecker | None = None,
     ) -> None:
+        self._mail = mail
         self._resolver = resolver
         self._source = source
         self._repo = repo
@@ -186,9 +190,15 @@ class DailyRun:
         ]
         fresh = [r for r in batch.new if r.source_id and not self._repo.has_seen(r, None)]
         out.n_new = len(fresh)
-        if batch.search_reports and not fresh and not out.problems:
+        findings = self._check_mail()
+        if findings and findings.warning:
+            warnings.append(findings.warning)
+        notes = findings.notes if findings else []
+        if batch.search_reports and not fresh and not out.problems and not notes:
             # No new jobs today (FINN emails only when a search has new ads): nothing to tell,
             # no notification, and the day is done.
+            if findings:
+                self._mail_seen(findings)  # looked at, nothing worth telling
             self._finish(out, "ok")
             return out
         texts: dict[str, ResolvedText] = {}
@@ -245,11 +255,14 @@ class DailyRun:
             problems=list(out.problems),
             n_dropped=len(dropped),
             unscored=unscored,
+            mail=notes,
         )
         if self._retry_silently(out):
             log.info("passing problem, retrying at the next trigger: %s", "; ".join(out.problems))
         elif batch.search_reports:  # the one notification of the day; problems ride along
             self._deliver(out, lambda n: n.notify(report))
+            if findings and out.delivered:
+                self._mail_seen(findings)  # told once; not again tomorrow
         elif out.problems:
             self._send_alert(out, HealthAlert(problems=out.problems))
         self._finish(out, "failed" if out.problems else "ok")
@@ -281,6 +294,22 @@ class DailyRun:
         if not self._retry_silently(out):
             self._send_alert(out, HealthAlert(problems=out.problems))
         return None
+
+    def _check_mail(self) -> MailFindings | None:
+        """Job-inbox check; a failure only adds a warning (the job digest still goes out)."""
+        if self._mail is None:
+            return None
+        try:
+            return self._mail.find()
+        except Exception as exc:  # never let the inbox check break the daily run
+            log.warning("job inbox check failed: %s", type(exc).__name__)
+            return MailFindings(warning="⚠ Could not check the job inbox for other mail today")
+
+    def _mail_seen(self, findings: MailFindings) -> None:
+        try:
+            self._mail.mark_seen(findings)  # type: ignore[union-attr]
+        except Exception as exc:  # a missed mark only means the mail is told again
+            log.warning("could not remember checked mail: %s", type(exc).__name__)
 
     def _retry_silently(self, out: RunOutcome) -> bool:
         """True if every problem may pass by itself (network, laptop just woke) and a later

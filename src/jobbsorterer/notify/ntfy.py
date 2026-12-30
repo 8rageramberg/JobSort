@@ -54,6 +54,9 @@ class NtfyNotifier:
         n = len(strong)
         if report.unscored:
             title, priority = f"{APP_NAME} · {len(report.items)} new, not scored", DEFAULT
+        elif n == 0 and report.mail and not report.items:
+            m = len(report.mail)
+            title, priority = f"{APP_NAME} · {m} mail{'s' if m != 1 else ''} to read", DEFAULT
         elif n == 0:
             title, priority = f"{APP_NAME} · no strong matches today", LOW
         else:
@@ -72,6 +75,11 @@ class NtfyNotifier:
                 label = f"Open {item.ref.company}"
                 actions.append({"action": "view", "label": label[:30], "url": url})
         lines += report.warnings
+        if report.mail:  # count only: subjects and senders stay out of the push (ntfy.sh)
+            m = len(report.mail)
+            lines.append(f"📬 {m} mail{'s' if m != 1 else ''} in your job inbox worth reading")
+            if report.items:
+                priority = max(priority, DEFAULT)
         footer = f"{len(ranked)} scored · {report.n_dropped} filtered"
         lines.append(footer + (" · digest in mail" if self._digest_in_mail else ""))
         payload: dict[str, Any] = {

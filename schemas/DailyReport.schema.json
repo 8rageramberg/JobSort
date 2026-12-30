@@ -79,6 +79,37 @@
       "title": "Assessment",
       "type": "object"
     },
+    "MailNote": {
+      "additionalProperties": false,
+      "description": "A mail in the job inbox worth reading: who, what, why. Never any of its text (ADR-0008).",
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "sender": {
+          "title": "Sender",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "sender",
+        "subject",
+        "why"
+      ],
+      "title": "MailNote",
+      "type": "object"
+    },
     "PostingRef": {
       "additionalProperties": false,
       "description": "A reference to a posting from an email alert or the NAV feed.\n\n``finn_url`` is shown to the user and never fetched.",
@@ -230,6 +261,13 @@
         "$ref": "#/$defs/ScoredPosting"
       },
       "title": "Items",
+      "type": "array"
+    },
+    "mail": {
+      "items": {
+        "$ref": "#/$defs/MailNote"
+      },
+      "title": "Mail",
       "type": "array"
     },
     "n_dropped": {

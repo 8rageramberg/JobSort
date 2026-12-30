@@ -11,8 +11,8 @@ import hashlib
 import json
 import sqlite3
 import uuid
-from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime
+from collections.abc import Callable, Iterable, Sequence
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from jobbsorterer.domain.models import Assessment, LlmCall, PostingRef
@@ -102,6 +102,31 @@ class SqliteRepository:
                 if r.source_id
             ],
         )  # fmt: skip
+
+    def mail_seen(self, keys: Iterable[str]) -> set[str]:
+        """Which of these mail keys (Message-ID hashes) were looked at before."""
+        wanted = list(keys)
+        found: set[str] = set()
+        for i in range(0, len(wanted), 500):
+            chunk = wanted[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            found |= {
+                r[0]
+                for r in self._conn.execute(
+                    f"SELECT key FROM mail_seen WHERE key IN ({marks})", chunk
+                )
+            }
+        return found
+
+    def mark_mail_seen(self, keys: Iterable[str]) -> None:
+        """Remember mail keys; entries older than 120 days are dropped."""
+        now = self._now()
+        self._conn.executemany(
+            "INSERT OR IGNORE INTO mail_seen (key, seen_at) VALUES (?, ?)",
+            [(k, now.isoformat()) for k in keys],
+        )
+        cutoff = (now - timedelta(days=120)).isoformat()
+        self._conn.execute("DELETE FROM mail_seen WHERE seen_at < ?", (cutoff,))
 
     def nav_pending(self, limit: int) -> list[str]:
         """Ids of ads whose details are still to be fetched, newest first."""

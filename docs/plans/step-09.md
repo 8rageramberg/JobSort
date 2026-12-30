@@ -18,7 +18,7 @@ Gate (PLAN.md): coverage numbers in an ADR; mismatch rate below the user's thres
 | Matching (company gate, title similarity) | in `resolve/matching.py` | kept; used in both directions (FINN to NAV, NAV to existing FINN posting) |
 | Text extractor, 30-day text cache, rapidfuzz | built | reused unchanged |
 | Resolver chain | NAV only | stays NAV only; renamed in code to "NAV store check" |
-| ADR | ADR-0006 (NAV as lookup index) | superseded by ADR-0007 (NAV as source and check); ADR-0002 marked superseded; the coverage ADR becomes ADR-0008 |
+| ADR | ADR-0006 (NAV as lookup index) | superseded by ADR-0007 (NAV as source and check); ADR-0002 marked superseded; the coverage ADR becomes ADR-0009 (0008 went to the job-inbox watch) |
 
 ## 2. NAV source
 Token: `JOBBSORTERER_NAV_TOKEN` if set (private), else the public token fetched fresh each run from `/api/publicToken`; one retry on 401 (a private token that gets 401 is an error and a health alert, not a retry). Never logged (already a rule; test covers the whole run).
@@ -64,7 +64,7 @@ Digest: one line per link, merged postings show both. Push: ntfy allows at most 
 ## 6. Notifications
 NAV-only postings join the same ranking in the digest and push ("NAV" or "FINN" or "FINN+NAV" tag per item). Postings already scored are never pushed again.
 
-## 7. Measurement for 2 weeks, then ADR-0008
+## 7. Measurement for 2 weeks, then ADR-0009
 From the `resolutions` table (no text) via `scripts/resolution_report.py`:
 - share of FINN refs matched to NAV (plus ambiguous and FINN only);
 - NAV-only postings per day (after the IT filter and pre-filter), details requested per day, run time;
@@ -79,7 +79,7 @@ Honest expectation from today's real check: 0 of 31 FINN postings matched; most 
 ## 9. Order of work (a report after each)
 - 9b: NAV source and store (token, sync, ETag, coarse filter, details, category list for your approval, deletion, `make nav-sync`).
 - 9c: matching in both directions, `posting_links`, merged postings, "FINN only" marking, links in digest and push.
-- Then the 2-week measurement and ADR-0008.
+- Then the 2-week measurement and ADR-0009.
 
 ## 10. Decisions I need from you
 1. Approve this plan.

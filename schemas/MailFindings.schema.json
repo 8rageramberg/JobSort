@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "MailNote": {
+      "additionalProperties": false,
+      "description": "A mail in the job inbox worth reading: who, what, why. Never any of its text (ADR-0008).",
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "sender": {
+          "title": "Sender",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "why": {
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "sender",
+        "subject",
+        "why"
+      ],
+      "title": "MailNote",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Result of one inbox check: what to tell, and which mails were looked at.",
+  "properties": {
+    "checked": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Checked",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "$ref": "#/$defs/MailNote"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Warning"
+    }
+  },
+  "title": "MailFindings",
+  "type": "object"
+}

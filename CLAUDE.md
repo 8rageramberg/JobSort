@@ -14,6 +14,7 @@ Plan and acceptance gates: `docs/PLAN.md`. Current state: `docs/STATUS.md`.
 - NAV: remove inactive postings, never store contact information.
 - Never store posting text from FINN. Text from NAV/employers: local cache, max 30 days.
 - The gate/API exposes derived data only (assessment, metadata, link).
+- Other mail in the job mailbox (ADR-0008): read-only, headers plus at most the first 300 characters, in memory only for the daily important-mail check. Never stored or logged: only a SHA-256 of the Message-ID. Subjects and senders go to the digest email only, never to ntfy.
 - Personal data (the user's email address, name) never goes into the repo. Scrub fixtures before committing; a test fails if the address appears in tracked files.
 
 ## Code

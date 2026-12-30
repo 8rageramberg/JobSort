@@ -1,0 +1,31 @@
+# Job-inbox watch (ADR-0008): tells you in the daily push when other mail is worth reading.
+# Nothing from a mail is stored; only a hash of its Message-ID (so it is told once).
+enabled: true
+lookback_days: 2          # how far back to look in INBOX
+sent_lookback_days: 90    # replies to mail you sent in this window count as important
+snippet_chars: 300        # first characters shown to the Claude check (in memory only)
+max_triage: 30            # at most this many unsure mails per day go to the Claude check
+triage_with_claude: true  # false = rules only, no extra claude -p call
+
+# Always important (address or domain).
+important_senders:
+  - nav.no
+
+# Subject words that make a mail important (start of a word, any case).
+subject_words:
+  - intervju
+  - interview
+  - tilbud om
+  - jobbtilbud
+  - job offer
+  - tilbud om stilling
+  - kontrakt
+  - avslag
+  - søknaden din
+  - din søknad
+  - your application
+  - samtale
+
+# Never reported.
+ignore_senders:
+  - agent@finn.no
